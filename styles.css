@@ -49,3 +49,5 @@ a.btn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visibl
 .cp-fill{position:absolute;left:0;top:50%;transform:translateY(-50%);height:10px;width:0;border-radius:999px;background:var(--accent);will-change:left;pointer-events:none}
 .chart-pager[data-tone="green"] .cp-fill{background:var(--green)}
 input[type="range"].chart-drag, input[type="range"].vo2-chart-drag, input[type="range"].ef-chart-drag{display:none !important;visibility:hidden !important;height:0 !important;margin:0 !important;padding:0 !important}
+.chart-scroll,.vo2-chart-scroll,.ef-chart-scroll{scrollbar-width:none;-ms-overflow-style:none}
+.chart-scroll::-webkit-scrollbar,.vo2-chart-scroll::-webkit-scrollbar,.ef-chart-scroll::-webkit-scrollbar{display:none;width:0;height:0}
