@@ -17,6 +17,7 @@
 | `index.html` | 앱 화면 전체 (PWA 메타 태그, SVG 아이콘 심볼 포함) |
 | `styles.css` | 스타일 (라이트/다크 자동, PC·태블릿 반응형 보정 포함) |
 | `app.js` | 분석 로직 (요약·기록·대회일정·구간검색기·불러오기) |
+| `strava-oauth.js` | 스트라바 공식 API(OAuth 2.0) 원클릭 자동 연동 — 토큰은 이 브라우저 `localStorage`(`sa:strava_auth`)에만 저장 |
 | `defaults.js` | 첫 방문자용 공개 기본 데이터 — 인기 구간 36곳, 2026·2027 대회 일정. `localStorage`에 없을 때만 채워 넣음 |
 | `manifest.webmanifest` | PWA 설치용 정보 (앱 이름·아이콘·theme_color `#FC4C02`) |
 | `sw.js` | 서비스 워커 — 오프라인 캐시 (페이지는 Network-first, 정적 자원은 Stale-while-revalidate) |
@@ -72,6 +73,7 @@ GitHub 저장소를 연결해 두면 `git push` 할 때마다 자동 배포됩�
 - `대회일정` 탭: 2027년 12건 / 2026년 33건, 차종 필터, 대회를 누르면 요강·접수 일정과 **GPX/공식 안내 새 탭 열기** 버튼이 펼쳐집니다. (공개 공지 기준 2026-12-23 스냅샷 — 참가 전 주최 측 최신 공지 확인)
 - `구간검색기` 탭: 전국 인기 구간 36곳(권역별)과 내 FTP 기준 예상 시간. 구간을 눌러 내 도전 기록을 기기에 저장할 수 있습니다.
 - `불러오기` 탭
+  - **스트라바 자동 연동**: `스트라바 계정 연결하기` → `새 기록 불러오기`(OAuth 2.0, 최대 3페이지 증분 수집) 또는 `연결 해제`
   - 스트라바 웹에서 받은 `activities.csv` 또는 `.gpx` 파일 업로드 → 내 데이터로 전환 (`파일은 브라우저 안에서만 분석`)
   - 신체·FTP 설정, 인바디 입력, 언어·단위·국가·시간대 설정
   - **내 데이터 JSON 백업 다운로드 / 백업 JSON 복원** — `sa:`로 시작하는 저장 항목 전부(라이딩·설정·인바디·파워 커브 입력·구간 기록·알림 표시·인기 구간·대회 일정)를 JSON 한 파일로 내려받고 되돌립니다. 브라우저 캐시 삭제·기기 변경 전에 백업하세요.
@@ -81,7 +83,7 @@ GitHub 저장소를 연결해 두면 `git push` 할 때마다 자동 배포됩�
 
 ## 4. 2단계 확장 — 스트라바 공식 API 자동 불러오기 (OAuth + Cloudflare Workers)
 
-지금 웹 버전은 **파일 업로드** 방식입니다. 스트라바 공식 API를 붙이면 “스트라바 연결” 버튼 한 번으로 본인 기록을 자동으로 불러올 수 있습니다.
+웹 버전의 `불러오기` 탭 맨 위 **스트라바 자동 연동** 카드에서 스트라바 공식 API(OAuth 2.0)로 본인 기록을 원클릭으로 불러옵니다. (`strava-oauth.js`)
 브라우저에 `Client Secret`을 둘 수 없으므로 **Cloudflare Workers 무료 함수 1개**를 중계기로 씁니다. DB는 필요 없고 토큰은 방문자 브라우저에만 저장됩니다.
 
 ### 4-1. 스트라바 API 앱 등록 (무료)
@@ -93,132 +95,36 @@ GitHub 저장소를 연결해 두면 `git push` 할 때마다 자동 배포됩�
 3. 참고: 새로 만든 앱은 기본이 소규모(본인 계정 중심) 한도이고, 요청 한도는 15분에 100회 · 하루 1,000회입니다. 불특정 다수에게 열려면 Strava 쪽 앱 승인 절차가 필요합니다.
 4. 사용할 권한(scope)은 `activity:read_all` (비공개 활동 포함 전체 기록 읽기) — 읽기 전용이면 충분합니다.
 
-### 4-2. Cloudflare Worker 중계기 (뼈대 코드)
+### 4-2. Cloudflare Worker 중계기 (배포됨)
 
-Cloudflare 대시보드 → `Workers & Pages → Create → Worker` → 아래를 붙이고, `Settings → Variables`에 비밀값을 넣습니다.
-`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`(Secret), `APP_ORIGIN`(예: `https://<프로젝트>.pages.dev`).
+브라우저에는 비밀값을 둘 수 없으므로 **Cloudflare Workers 무료 함수 1개**가 토큰 교환만 대신합니다. 서버 DB는 없고 토큰을 저장하지 않습니다.
+Worker에는 `STRAVA_CLIENT_ID` · 비밀값(Client Secret) · `ALLOWED_ORIGIN`(예: `https://yongjabike.github.io`)을 Environment Variables/Secret으로 넣어 둡니다.
 
-```js
-export default {
-  async fetch(req, env) {
-    const url = new URL(req.url);
-    const cors = {
-      "Access-Control-Allow-Origin": env.APP_ORIGIN,
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Content-Type": "application/json; charset=utf-8",
-    };
-    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+| 요청 | 본문 | 응답 |
+| --- | --- | --- |
+| `POST /token` | `{ code }` | `{ access_token, refresh_token, expires_at, athlete }` |
+| `POST /refresh` | `{ refresh_token }` | `{ access_token, refresh_token, expires_at }` |
+| `GET /health` | — | `{ ok: true }` |
 
-    // 1) 스트라바 로그인으로 보내기
-    if (url.pathname === "/auth") {
-      const redirect = `${url.origin}/callback`;
-      const target = "https://www.strava.com/oauth/authorize?" + new URLSearchParams({
-        client_id: env.STRAVA_CLIENT_ID, redirect_uri: redirect,
-        response_type: "code", approval_prompt: "auto", scope: "activity:read_all",
-      });
-      return Response.redirect(target, 302);
-    }
+CORS는 `ALLOWED_ORIGIN` 출처만 허용하며, 비밀값은 Worker에서만 스트라바 토큰 엔드포인트로 전달됩니다.
 
-    // 2) code → 토큰 교환 (토큰은 앱으로 전달, Worker는 저장하지 않음)
-    if (url.pathname === "/callback") {
-      const r = await fetch("https://www.strava.com/oauth/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: env.STRAVA_CLIENT_ID, client_secret: env.STRAVA_CLIENT_SECRET,
-          code: url.searchParams.get("code"), grant_type: "authorization_code",
-        }),
-      });
-      const token = await r.json();
-      // 앱 페이지로 토큰을 조각(#)으로 넘김 — 서버 로그에 남지 않음
-      const back = `${env.APP_ORIGIN}/#strava_token=${encodeURIComponent(JSON.stringify({
-        access_token: token.access_token, refresh_token: token.refresh_token,
-        expires_at: token.expires_at, athlete: token.athlete && token.athlete.firstname,
-      }))}`;
-      return Response.redirect(back, 302);
-    }
+### 4-3. 웹 앱에서 동작하는 방식 (`strava-oauth.js`)
 
-    // 3) 만료된 access_token 갱신
-    if (url.pathname === "/refresh" && req.method === "POST") {
-      const { refresh_token } = await req.json();
-      const r = await fetch("https://www.strava.com/oauth/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: env.STRAVA_CLIENT_ID, client_secret: env.STRAVA_CLIENT_SECRET,
-          refresh_token, grant_type: "refresh_token",
-        }),
-      });
-      return new Response(await r.text(), { headers: cors });
-    }
+1. `스트라바 계정 연결하기` → 스트라바 인가 화면(`client_id=312331`, `redirect_uri=https://yongjabike.github.io/strava-analyzer/`, `scope=read,activity:read_all`) → 동의 후 페이지로 `?code=...` 로 돌아옵니다.
+2. `strava-oauth.js`가 URL의 `code`를 감지해 Cloudflare Worker `POST /token` 으로 토큰을 교환하고, `sa:strava_auth`(이 브라우저 `localStorage`)에 저장한 뒤 주소창의 `code`·`scope` 쿼리를 `history.replaceState`로 즉시 지웁니다.
+3. 토큰 만료 5분 전이면 자동으로 `POST /refresh` 로 갱신합니다.
+4. `새 기록 불러오기` → `GET /athlete/activities` (최대 3페이지, 기존 최신 활동 ID를 만나면 종료) → 기존 기록과 `strava_<id>` 기준으로 병합(기존 `peaks`·수동 보강 필드는 덮어쓰지 않음) → 저장 후 화면을 다시 그립니다.
+5. 활동 타입 매핑: `VirtualRide`→실내(`indoor`), `MountainBikeRide`·`GravelRide`·`EMountainBikeRide`→MTB(`mtb`), `EBikeRide`→E-Bike(`other`), `Ride`→라이딩(`road`), `Run`·`TrailRun`→러닝(`run`), 그 외→기타(`other`).
+6. `연결 해제`는 `sa:strava_auth`만 지우고, 이미 저장된 라이딩 기록은 그대로 둡니다.
 
-    // 4) 활동 목록 (페이지네이션: page, per_page 최대 200)
-    if (url.pathname === "/activities") {
-      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-      const q = new URLSearchParams({
-        page: url.searchParams.get("page") || "1",
-        per_page: url.searchParams.get("per_page") || "100",
-        after: url.searchParams.get("after") || "0",
-      });
-      const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?${q}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!r.ok) return new Response(await r.text(), { status: r.status, headers: cors });
-      const list = await r.json();
-      // 앱에 필요한 필드만 추려서 반환 (요약 목록에는 파워·심박이 없을 수 있음)
-      const slim = list.map((a) => ({
-        id: a.id, name: a.name, type: a.sport_type || a.type,
-        start_date_local: a.start_date_local, distance: a.distance,
-        moving_time: a.moving_time, elapsed_time: a.elapsed_time,
-        total_elevation_gain: a.total_elevation_gain,
-        average_watts: a.average_watts, weighted_average_watts: a.weighted_average_watts,
-        max_watts: a.max_watts, average_heartrate: a.average_heartrate,
-        max_heartrate: a.max_heartrate, kilojoules: a.kilojoules,
-      }));
-      return new Response(JSON.stringify(slim), { headers: cors });
-    }
-
-    return new Response(JSON.stringify({ ok: false, error: "not_found" }), { status: 404, headers: cors });
-  },
-};
-```
-
-### 4-3. 앱(웹) 쪽에 붙이는 방법
-
-1. `불러오기` 탭의 “스트라바 활동 목록 열기” 버튼 옆에 **`스트라바 계정 연결`** 버튼을 추가 → `https://<worker>/auth` 로 이동
-2. 페이지가 열릴 때 `location.hash` 의 `strava_token` 을 읽어 `localStorage` (`sa:strava_auth`)에 저장하고 주소창의 해시를 지움
-3. “기록 가져오기” 버튼 → (만료 시 `/refresh`) → `/activities` 를 페이지별로 호출 → 아래처럼 기존 라이딩 데이터 형식으로 변환해 저장
-
-   ```js
-   const rides = list.map((a) => ({
-     id: "strava_" + a.id,
-     date: (a.start_date_local || "").slice(0, 10),
-     name: a.name || "Strava Ride",
-     type: /Ride|Bike/i.test(a.type) ? (/Mountain|EBike/i.test(a.type) ? "mtb" : "road")
-         : /Run/i.test(a.type) ? "run" : "indoor",
-     distKm: Math.round((a.distance || 0) / 10) / 100,
-     movingMin: Math.round((a.moving_time || 0) / 60),
-     elevM: Math.round(a.total_elevation_gain || 0),
-     avgHr: Math.round(a.average_heartrate || 0),
-     avgW: Math.round(a.average_watts || 0),
-     npW: Math.round(a.weighted_average_watts || 0),
-     maxW: Math.round(a.max_watts || 0),
-     maxHr: Math.round(a.max_heartrate || 0),
-     stravaType: a.type,
-     url: "https://www.strava.com/activities/" + a.id,
-     source: "strava",
-   }));
-   ```
-4. 상세 파워·심박 스트림이 필요하면 활동 상세 API(`/activities/{id}`)나 스트림 API를 같은 Worker에 라우트로 추가합니다. 스트라바 무료 계정도 본인 활동은 API로 조회 가능하지만 호출 한도(15분 100회·하루 1,000회)를 아끼려면 최근 1년 정도만 받고 신규 활동만 증분으로 받으세요.
-
-> 🔐 보안 주의: 토큰은 브라우저 `localStorage`에만 있고 Worker는 저장하지 않습니다. 다만 **백업 JSON에는 토큰도 들어가니**, 스트라바 연결 후 받은 백업 파일은 남과 공유하지 마세요. Worker에는 `APP_ORIGIN` CORS 제한을 꼭 두세요.
+> 🔐 보안: 토큰은 이 브라우저 `localStorage`에만 있고 Worker는 저장하지 않습니다. **백업 JSON(`내 데이터 JSON 백업 다운로드`)에는 `sa:strava_auth` 토큰 키가 자동으로 제외**됩니다. Worker에는 CORS 허용 출처 제한을 꼭 두세요.
 
 ---
 
 ## 5. 알려진 제한 사항
 
 - 데이터는 **브라우저·기기별 `localStorage`** 에만 저장됩니다. 시크릿 모드·다른 브라우저·다른 기기와 자동 동기화되지 않으니 백업 JSON으로 옮겨 주세요.
-- 자동 스트라바 연동은 **아직 없습니다(2단계)**. 현재는 `activities.csv` · `.gpx` 업로드만 지원합니다.
+- 자동 스트라바 연동은 이 브라우저에 토큰이 저장된 상태에서만 동작하며, Strava API 한도상 앱에 등록·승인된 계정 위주입니다. 안 되면 `activities.csv` · `.gpx` 업로드로 불러올 수 있습니다.
 - 기본 대회 일정(45건)과 인기 구간(36곳)은 2026-12-25 기준 공개 자료 스냅샷입니다. 대회 접수 일정은 바뀔 수 있으니 공식 공지를 확인하세요. 외부 GPX/요강 링크는 주최 측 사정으로 만료될 수 있습니다.
 - 서비스 워커·설치형 PWA는 **HTTPS**(GitHub Pages·Cloudflare Pages 기본 제공) 또는 `localhost`에서만 동작합니다.
 - 파일을 수정해 다시 배포할 때는 `sw.js`의 `CACHE_VERSION`을 올려야 방문자에게 새 버전이 반영됩니다.

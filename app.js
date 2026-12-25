@@ -823,7 +823,7 @@ if (fn) fn();
 // ==== 웹(PWA) 데이터 백업 · 복원 (localStorage의 sa:* 항목 전체) ====
 function collectBackupData(){
 const data ={};
-try{for(let i =0;i <localStorage.length;i++){const k =localStorage.key(i);if(k &&k.indexOf("sa:")===0){const v =localStorage.getItem(k);if(typeof v === "string")data[k]=v;}}}catch{}
+try{for(let i =0;i <localStorage.length;i++){const k =localStorage.key(i);if(k &&k.indexOf("sa:")===0 &&k !== "sa:strava_auth"){const v =localStorage.getItem(k);if(typeof v === "string")data[k]=v;}}}catch{}
 return{app:"strava-analyzer-web",version:1,exportedAt:new Date().toISOString(),data};
 }
 function downloadBackup(){
@@ -850,12 +850,12 @@ if(obj.data &&typeof obj.data === "object")data =obj.data;
 else if(typeof obj["sa:mode"] === "string" ||typeof obj["sa:ride_ids"] === "string")data =obj;
 }
 if(!data){toast("스트라바 분석기 백업 파일이 아니에요.");return;}
-const keys =Object.keys(data).filter((k)=>k.indexOf("sa:")===0 &&typeof data[k] === "string");
+const keys =Object.keys(data).filter((k)=>k.indexOf("sa:")===0 &&k !== "sa:strava_auth" &&typeof data[k] === "string");
 if(!keys.length){toast("복원할 데이터가 비어 있어요.");return;}
 askConfirm("백업 복원",`이 브라우저에 저장된 데이터를 모두 지우고 백업 파일의 ${keys.length}개 항목으로 되돌릴까요?`,()=>{
 try{
 const del =[];
-for(let i =0;i <localStorage.length;i++){const k =localStorage.key(i);if(k &&k.indexOf("sa:")===0)del.push(k);}
+for(let i =0;i <localStorage.length;i++){const k =localStorage.key(i);if(k &&k.indexOf("sa:")===0 &&k !== "sa:strava_auth")del.push(k);}
 del.forEach((k)=>localStorage.removeItem(k));
 keys.forEach((k)=>localStorage.setItem(k,data[k]));
 toast("백업을 복원했어요. 화면을 새로고침합니다.");
@@ -873,5 +873,37 @@ reader.onload =()=>{restoreBackupText(String(reader.result ||""));};
 reader.onerror =()=>{toast("파일을 읽지 못했어요.");};
 reader.readAsText(f);
 });
+
+// ==== 스트라바 OAuth 자동 연동(strava-oauth.js)용 연결 고리 · 청크 저장 ====
+// 기존 기록을 읽어 병합한 뒤 sa:rides_b0..b5 청크로 다시 저장한다. 실패하면 원래 상태로 되돌린다.
+function replaceAllStoredRides(rides){
+const list =Array.isArray(rides)?rides:[];
+const totalLen =list.reduce((s,r)=>s +JSON.stringify(r).length +1,0);
+const cap =Math.max(30000,Math.ceil(totalLen / 5) +1000);
+const chunks =[];let cur =[],len =2;
+for(const r of list){const str =JSON.stringify(r);if(cur.length &&len +str.length +1 >cap){chunks.push(cur);cur =[];len =2;}
+cur.push(r);len +=str.length +1;}
+if(cur.length)chunks.push(cur);
+while(chunks.length >6){const extra =chunks.pop();chunks[chunks.length -1] =chunks[chunks.length -1].concat(extra);}
+const out =chunks.map((c)=>JSON.stringify(c));
+const snapshot ={};const snapKeys =[];
+const snap =(k)=>{const v =localStorage.getItem(k);if(v !==null){snapshot[k]=v;snapKeys.push(k);}};
+snap(KEYS.mode);snap(KEYS.ids);snap(KEYS.bulk);for(let i =0;i <10;i++)snap("sa:rides_b" +i);
+let oldIds =[];try{oldIds =JSON.parse(localStorage.getItem(KEYS.ids)||"[]");}catch{oldIds =[];}
+if(Array.isArray(oldIds))for(const id of oldIds)snap(KEYS.prefix +id);
+try{
+clearStoredRidesOnly();
+for(let i =6;i <10;i++)localStorage.removeItem("sa:rides_b" +i);
+out.forEach((s,i)=>localStorage.setItem("sa:rides_b" +i,s));
+localStorage.setItem(KEYS.mode,"custom");
+}catch(e){
+for(let i =0;i <12;i++)localStorage.removeItem("sa:rides_b" +i);
+localStorage.removeItem(KEYS.bulk);localStorage.removeItem(KEYS.ids);localStorage.removeItem(KEYS.mode);
+snapKeys.forEach((k)=>{try{localStorage.setItem(k,snapshot[k]);}catch{}});
+throw e;
+}
+return list.length;
+}
+window.StravaApp ={loadRides,getMode,replaceAllRides:replaceAllStoredRides,renderAll,switchTab,toast,askConfirm,normalizeType};
 renderAll();
 })();
