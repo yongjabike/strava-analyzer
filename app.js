@@ -1,0 +1,877 @@
+(()=>{const KEYS ={mode:"sa:mode",ids:"sa:ride_ids",prefix:"sa:ride:",bulk:"sa:rides_bulk",height:"sa:height_cm",weight:"sa:weight_kg",ftp:"sa:ftp_w",region:"sa:region",segPrefix:"sa:seg:",pdc:"sa:pdc",pdcPot:"sa:pdc_pot",metabolism:"sa:metabolism",loadGuide:"sa:load_guide",inbody:"sa:inbody",raceAlerts:"sa:race_alerts",raceResults:"sa:race_results",lthr:"sa:lthr",hrmax:"sa:hrmax",age:"sa:age",prefs:"sa:prefs",};function daysAgo(n){const d =new Date();d.setDate(d.getDate()-n);return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;}
+const SAMPLE_RIDES =[
+{id:"s1",date:daysAgo(1),name:"실내 로라 · 존2 60분",type:"indoor",distKm:28.4,movingMin:60,elevM:120,avgHr:136,avgW:192,maxHr:149,npW:198,source:"sample"},{id:"s2",date:daysAgo(3),name:"주말 업힐 인터벌",type:"road",distKm:34.2,movingMin:96,elevM:910,avgHr:156,avgW:226,maxHr:177,npW:244,maxW:612,source:"sample"},{id:"s3",date:daysAgo(6),name:"강변 리커버리 라이딩",type:"road",distKm:41.6,movingMin:102,elevM:210,avgHr:131,avgW:168,maxHr:146,source:"sample"},{id:"s4",date:daysAgo(9),name:"장거리 임도 라이딩",type:"road",distKm:58.4,movingMin:178,elevM:1380,avgHr:151,avgW:210,maxHr:174,source:"sample"},{id:"s5",date:daysAgo(12),name:"인도어 FTP 테스트 20분",type:"indoor",distKm:24.1,movingMin:50,elevM:75,avgHr:162,avgW:242,maxHr:181,npW:248,source:"sample"},{id:"s6",date:daysAgo(15),name:"가벼운 아침 조깅",type:"run",distKm:7.2,movingMin:42,elevM:45,avgHr:148,avgW:0,maxHr:163,source:"sample"},{id:"s7",date:daysAgo(19),name:"주말 장거리 로드",type:"road",distKm:86.5,movingMin:188,elevM:860,avgHr:145,avgW:204,maxHr:169,source:"sample"},{id:"s8",date:daysAgo(23),name:"로라 케이던스 드릴",type:"indoor",distKm:21.8,movingMin:48,elevM:35,avgHr:134,avgW:184,maxHr:148,source:"sample"},{id:"s9",date:daysAgo(27),name:"주말 E-Bike 투어",type:"other",distKm:44.0,movingMin:118,elevM:980,avgHr:122,avgW:0,maxHr:144,source:"sample"},{id:"s10",date:daysAgo(32),name:"아침 템포 라이딩",type:"road",distKm:51.2,movingMin:108,elevM:440,avgHr:148,avgW:209,maxHr:167,source:"sample"},{id:"s11",date:daysAgo(36),name:"고갯길 코스 답사",type:"road",distKm:43.8,movingMin:142,elevM:1290,avgHr:157,avgW:221,maxHr:179,source:"sample"},{id:"s12",date:daysAgo(41),name:"리커버리 산책 라이딩",type:"road",distKm:26.4,movingMin:72,elevM:190,avgHr:128,avgW:162,maxHr:142,source:"sample"},];const POPULAR_SEGMENTS=(()=>{try{return JSON.parse(localStorage.getItem("sa:pop_segs")||"[]");}catch{return[];}})();let activeFilter ="all";let detailRideId =null;let confirmCallback =null;let rankPeriod ="week";let rankMetric ="dist";let rankRegion ="전국";let editingSegId =null;let efUnit ="day";let distUnit ="week";let pwrUnit ="day";let pdcUnit ="w";let zoneTab ="power";function computeFallbackRadar(){const{weight,ftp}=loadSettings();const manual =loadPdcManual();const wkgOf =(k,mult)=>{const m =parseFloat(manual[k]);return(Number.isFinite(m)&&m >0?m:ftp *mult)/ Math.max(1,weight);};const p5s =wkgOf("5s",2.95);const p30s =wkgOf("30s",1.90);const p1m =wkgOf("1m",1.52);const p5m =wkgOf("5m",1.18);const p20m =wkgOf("20m",1.05);const p60m =wkgOf("60m",1.00);const clamp10 =(v)=>Math.max(1,Math.min(10,Math.round(v *10)/ 10));const cap ={ALLR:clamp10((p5s / 18 +p1m / 9 +p5m / 6.2 +p20m / 5.4)*2.1),CLMB:clamp10((p20m / 5.6 +p5m / 6.4)*4.6),TTST:clamp10((p60m / 5.3 +p20m / 5.6)*4.7),PCH:clamp10((p1m / 9.2 +p5m / 6.2)*4.5),TSPT:clamp10((p5s / 19 +p30s / 11.5)*4.5),RSPT:clamp10((p5s / 18.5 +p1m / 9.4)*4.4),};const vals =Object.values(cap);const avg =vals.reduce((s,v)=>s +v,0)/ vals.length;const tend ={};Object.keys(cap).forEach((k)=>{tend[k]=clamp10(6.0 +(cap[k]-avg)*1.4);});return{capability:cap,tendency:tend,source:"파워 커브 추정"};}
+function renderZones(rides){const{ftp}=loadSettings();const lthrRaw =parseFloat(localStorage.getItem(KEYS.lthr));const hrmaxRaw =parseFloat(localStorage.getItem(KEYS.hrmax));const lthr =Number.isFinite(lthrRaw)&&lthrRaw >=100?Math.round(lthrRaw):165;const hrmax =Number.isFinite(hrmaxRaw)&&hrmaxRaw >=120?Math.round(hrmaxRaw):190;if($("#lthrInput")&&document.activeElement !==$("#lthrInput"))$("#lthrInput").value =lthr;if($("#hrmaxInput")&&document.activeElement !==$("#hrmaxInput"))$("#hrmaxInput").value =hrmax;if($("#hrZoneInputs"))$("#hrZoneInputs").style.display =zoneTab ==="hr"?"grid":"none";let zones =[];let counts =[];let totalValid =0;if(zoneTab ==="power"){$("#zonesSub").textContent =`FTP ${Math.round(ftp)}W 기준`;$("#zonesNote").textContent ="Coggan 7존 기준이에요. FTP를 바꾸면 바로 다시 계산되고, 막대는 평균 파워가 있는 활동 수 분포예요.";zones =[
+{code:"Z1",name:"회복",min:0,max:Math.round(ftp *0.55),range:`≤ ${Math.round(ftp * 0.55)}W`,pct:"< 55%",color:"var(--quiet)"},{code:"Z2",name:"지구력",min:Math.round(ftp *0.55)+1,max:Math.round(ftp *0.75),range:`${Math.round(ftp * 0.56)}–${Math.round(ftp * 0.75)}W`,pct:"56–75%",color:"var(--blue)"},{code:"Z3",name:"템포",min:Math.round(ftp *0.75)+1,max:Math.round(ftp *0.90),range:`${Math.round(ftp * 0.76)}–${Math.round(ftp * 0.90)}W`,pct:"76–90%",color:"var(--green)"},{code:"Z4",name:"역치",min:Math.round(ftp *0.90)+1,max:Math.round(ftp *1.05),range:`${Math.round(ftp * 0.91)}–${Math.round(ftp * 1.05)}W`,pct:"91–105%",color:"var(--amber)"},{code:"Z5",name:"VO₂max",min:Math.round(ftp *1.05)+1,max:Math.round(ftp *1.20),range:`${Math.round(ftp * 1.06)}–${Math.round(ftp * 1.20)}W`,pct:"106–120%",color:"var(--accent)"},{code:"Z6",name:"무산소",min:Math.round(ftp *1.20)+1,max:Math.round(ftp *1.50),range:`${Math.round(ftp * 1.21)}–${Math.round(ftp * 1.50)}W`,pct:"121–150%",color:"#e11d48"},{code:"Z7",name:"신경근",min:Math.round(ftp *1.50)+1,max:9999,range:`> ${Math.round(ftp * 1.50)}W`,pct:"> 150%",color:"#9333ea"},];const valid =rides.filter((r)=>r.avgW >0);totalValid =valid.length;counts =zones.map((z)=>valid.filter((r)=>r.avgW >=z.min &&r.avgW <=z.max).length);}else{$("#zonesSub").textContent =`LTHR ${lthr} · HRmax ${hrmax} bpm`;$("#zonesNote").textContent ="Friel LTHR 5존 기준이에요. 위 숫자를 바꾸면 바로 저장되고, 막대는 평균 심박이 있는 활동 수 분포예요.";zones =[
+{code:"Z1",name:"회복",min:0,max:Math.round(lthr *0.81),range:`≤ ${Math.round(lthr * 0.81)} bpm`,pct:"< 81%",color:"var(--quiet)"},{code:"Z2",name:"유산소 지구력",min:Math.round(lthr *0.81)+1,max:Math.round(lthr *0.89),range:`${Math.round(lthr * 0.81)+1}–${Math.round(lthr * 0.89)} bpm`,pct:"81–89%",color:"var(--blue)"},{code:"Z3",name:"템포",min:Math.round(lthr *0.89)+1,max:Math.round(lthr *0.93),range:`${Math.round(lthr * 0.89)+1}–${Math.round(lthr * 0.93)} bpm`,pct:"90–93%",color:"var(--green)"},{code:"Z4",name:"역치 (LT)",min:Math.round(lthr *0.93)+1,max:Math.round(lthr *0.99),range:`${Math.round(lthr * 0.93)+1}–${Math.round(lthr * 0.99)} bpm`,pct:"94–99%",color:"var(--amber)"},{code:"Z5",name:"VO₂max·최대",min:Math.round(lthr *0.99)+1,max:Math.max(hrmax,250),range:`${Math.round(lthr * 1.00)}–${hrmax} bpm`,pct:"≥ 100%",color:"var(--accent)"},];const valid =rides.filter((r)=>r.avgHr >0);totalValid =valid.length;counts =zones.map((z)=>valid.filter((r)=>r.avgHr >=z.min &&r.avgHr <=z.max).length);}
+$("#zonesList").innerHTML =zones.map((z,i)=>{const cnt =counts[i];const pct =totalValid >0?Math.round((cnt / totalValid)*100):0;return `<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px"><span><strong style="color:${z.color}">${z.code}</strong> ${escapeHtml(z.name)} <span style="color:var(--quiet);font-size:11.5px">(${z.pct})</span></span><span style="font-weight:700">${escapeHtml(z.range)} <span style="color:var(--quiet);font-size:11.5px;font-weight:600">· ${cnt}건</span></span></div><div style="height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:4px"><div style="height:100%;width:${totalValid > 0 ? Math.max(pct, cnt > 0 ? 4 : 0) : 0}%;border-radius:999px;background:${z.color}"></div></div></div>`;}).join("");}
+function renderLoadGuide(allRides){let g =null;try{const raw =JSON.parse(localStorage.getItem(KEYS.loadGuide)||"null");if(raw &&typeof raw ==="object")g =raw;}catch{}
+const{ftp}=loadSettings();const estLoadOfRide =(r)=>{const mins =r.movingMin ||0;if(r.avgW >0 &&ftp >0){const iff =Math.min(1.4,(r.npW ||r.avgW)/ ftp);return Math.round(((mins *60)*(r.npW ||r.avgW)*iff)/(ftp *3600)*100);}
+return Math.round(mins *0.55);};const now =new Date();const dayOfWeek =(now.getDay()+6)% 7;const thisMon =new Date(now.getFullYear(),now.getMonth(),now.getDate()-dayOfWeek);let weekly =Array.isArray(g?.weekly)&&g.weekly.length?g.weekly:null;if(!weekly){weekly =[];for(let w =5;w >=0;w--){const start =new Date(thisMon);start.setDate(start.getDate()-w *7);const end =new Date(start);end.setDate(end.getDate()+7);const total =allRides
+.filter((r)=>{const d =new Date((r.date ||"")+"T00:00:00");return d >=start &&d <end;})
+.reduce((s,r)=>s +estLoadOfRide(r),0);weekly.push({label:w ===0?"이번주":(w ===1?"지난주":`${w}주전`),load:total});}
+}
+const dayNames =["월","화","수","목","금","토","일"];let days =Array.isArray(g?.days)&&g.days.length ===7?g.days:null;if(!days){days =dayNames.map((dn,idx)=>{const dStart =new Date(thisMon);dStart.setDate(dStart.getDate()+idx);const key =`${dStart.getFullYear()}-${String(dStart.getMonth() + 1).padStart(2, "0")}-${String(dStart.getDate()).padStart(2, "0")}`;const load =allRides.filter((r)=>r.date ===key).reduce((s,r)=>s +estLoadOfRide(r),0);const tag =load ===0?"-":load <45?"RECV":load <90?"BAL":"HARD";return{day:dn,load,tag};});}
+const thisWeekLoad =weekly[weekly.length -1]?.load ||0;const prevWeeks =weekly.slice(0,-1).map((x)=>x.load ||0);const avgPrev =prevWeeks.length?prevWeeks.reduce((a,b)=>a +b,0)/ prevWeeks.length:0;const ratio =avgPrev >0?thisWeekLoad / avgPrev:1;let statusText =g?.status ||"꾸준히 유지";if(!g?.status){if(ratio <0.7)statusText ="저부하 테이퍼링";else if(ratio <0.95)statusText ="꾸준히 유지";else if(ratio <1.1)statusText ="점진적인 향상";else if(ratio <1.25)statusText ="최상의 훈련";else if(ratio <1.45)statusText ="약간 무리한 훈련";else statusText ="오버트레이닝 주의";}
+const targetLoad =g?.targetLoad ||Math.round(avgPrev *1.05)||thisWeekLoad;$("#loadGuideSub").textContent =g?(g.source ||"라이덕 실제 부하"):"이동시간·파워 기반 추정 Load";$("#loadStatusLabel").textContent =statusText;$("#loadStatusDesc").textContent =g?.desc ||`이전 5주 평균 ${Math.round(avgPrev)} Load · 이번 주 누적 ${thisWeekLoad} Load`;$("#loadTargetVal").textContent =`${targetLoad} Load`;const tagColors ={RECV:"var(--green)",BAL:"var(--blue)",HARD:"var(--accent)","-":"var(--quiet)"};$("#loadDaysRow").innerHTML =days.map((d)=>{const col =tagColors[d.tag]||"var(--blue)";return `<div style="border:1px solid var(--line);border-radius:10px;padding:7px 2px;text-align:center;background:var(--card)"><div style="font-size:11px;font-weight:700;color:var(--quiet)">${escapeHtml(d.day)}</div><div style="font-size:13.5px;font-weight:800;margin-top:3px;color:var(--text)">${d.load > 0 ? d.load : "-"}</div><div style="font-size:9.5px;font-weight:800;margin-top:2px;color:${col}">${escapeHtml(d.tag || "-")}</div></div>`;}).join("");const W =320,H =166,padL =32,padR =12,padT =20,padB =26;const iw =W -padL -padR,ih =H -padT -padB;const maxL =Math.max(100,targetLoad *1.25,...weekly.map((x)=>x.load ||0))*1.12;const slotW =iw / weekly.length;const barW =Math.min(34,slotW *0.56);const yAt =(v)=>padT +(1 -v / maxL)*ih;let svg ="";if(targetLoad >0 &&targetLoad <=maxL){const ty =yAt(targetLoad).toFixed(1);svg +=`<line x1="${padL}" y1="${ty}" x2="${W - padR}" y2="${ty}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="4 3"/>`;svg +=`<text x="${padL - 4}" y="${(parseFloat(ty) + 3.5).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="700" fill="var(--amber)">${targetLoad}</text>`;}
+weekly.forEach((item,i)=>{const x =padL +i *slotW +(slotW -barW)/ 2;const h =Math.max(2,((item.load ||0)/ maxL)*ih);const y =padT +ih -h;const isCur =i ===weekly.length -1;const fill =isCur?"var(--accent)":"var(--blue)";svg +=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" fill-opacity="${isCur ? "0.95" : "0.65"}"/>`;svg +=`<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)">${Math.round(item.load || 0)}</text>`;svg +=`<text x="${(x + barW / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="9.5" fill="var(--quiet)">${escapeHtml(item.label)}</text>`;});$("#loadWeeklyChart").innerHTML =`<svg class="chart-svg" viewBox="0 0 ${W} ${H}" aria-label="최근 6주 주간 훈련부하">${svg}</svg>`;}
+function renderMetabolism(){const{ftp}=loadSettings();let m =null;try{const raw =JSON.parse(localStorage.getItem(KEYS.metabolism)||"null");if(raw &&typeof raw ==="object")m =raw;}catch{}
+const isReal =!!m;const fatmaxW =m?.fatmaxW ||Math.round(ftp *0.67);const fatmaxPct =m?.fatmaxPct ||Math.round((fatmaxW / Math.max(1,ftp))*100);const vo2max =m?.vo2max ||null;const vlamax =m?.vlamax ||null;const mapW =m?.mapW ||null;const lt1W =m?.lt1W ||null;const lt2W =m?.lt2W ||null;const crossoverW =m?.crossoverW ||null;const fatmaxRate =m?.fatmaxRate ||null;const unitLabel =m?.unit ||"g/h";$("#metaSub").textContent =isReal?(m.source ||"라이덕 실제 지표"):`FTP ${Math.round(ftp)}W 추정 모델`;const tiles =[
+`<div class="metric-tile"><div class="k">FATMAX</div><div class="v">${Math.round(fatmaxW)}<span>W (${fatmaxPct}%)</span></div></div>`,];if(vo2max)tiles.push(`<div class="metric-tile"><div class="k">VO₂max</div><div class="v">${vo2max}<span>ml/kg/min</span></div></div>`);if(mapW)tiles.push(`<div class="metric-tile"><div class="k">MAP</div><div class="v">${Math.round(mapW)}<span>W</span></div></div>`);if(vlamax)tiles.push(`<div class="metric-tile"><div class="k">VLaMax</div><div class="v">${vlamax}<span>mmol/L/s</span></div></div>`);if(lt1W)tiles.push(`<div class="metric-tile"><div class="k">LT1 (유산소)</div><div class="v">${Math.round(lt1W)}<span>W</span></div></div>`);if(lt2W)tiles.push(`<div class="metric-tile"><div class="k">LT2 (역치)</div><div class="v">${Math.round(lt2W)}<span>W</span></div></div>`);if(crossoverW)tiles.push(`<div class="metric-tile"><div class="k">교차점</div><div class="v">${Math.round(crossoverW)}<span>W</span></div></div>`);if(fatmaxRate)tiles.push(`<div class="metric-tile"><div class="k">최대 지방 연소</div><div class="v">${fatmaxRate}<span>${escapeHtml(unitLabel)}</span></div></div>`);if(!vo2max &&!lt1W){tiles.push(`<div class="metric-tile"><div class="k">유산소 기반</div><div class="v">${Math.round(ftp * 0.72)}<span>W 추정</span></div></div>`);}
+$("#metaStats").innerHTML =tiles.join("");let series =Array.isArray(m?.series)&&m.series.length >=3?m.series:null;if(!series){const wMax =Math.round(ftp *1.25);series =[];for(let i =0;i <=10;i++){const w =Math.round((wMax *(0.25 +(i *0.75)/ 10)));const fatPeak =fatmaxRate?Number(fatmaxRate):45;const sigma =Math.max(40,ftp *0.28);const fat =Math.max(2,fatPeak *Math.exp(-Math.pow(w -fatmaxW,2)/(2 *sigma *sigma)));const carb =Math.max(5,Math.pow(w / Math.max(1,ftp),2.1)*(fatPeak *2.8));series.push({w,fat:Math.round(fat *10)/ 10,carb:Math.round(carb *10)/ 10});}
+}
+const W =320,H =186,padL =34,padR =14,padT =20,padB =26;const iw =W -padL -padR,ih =H -padT -padB;const wVals =series.map((p)=>p.w);const wMin =Math.min(...wVals),wMax =Math.max(...wVals);const yMax =Math.max(10,...series.flatMap((p)=>[p.fat ||0,p.carb ||0]))*1.15;const xAt =(w)=>padL +((w -wMin)/ Math.max(1,wMax -wMin))*iw;const yAt =(v)=>padT +(1 -v / yMax)*ih;let svg ="";for(let g =0;g <=2;g++){const gv =(yMax *g)/ 2;const gy =yAt(gv).toFixed(1);svg +=`<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="var(--line)" stroke-width="1"/>`;svg +=`<text x="${padL - 5}" y="${(parseFloat(gy) + 3.5).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--quiet)">${Math.round(gv)}</text>`;}
+[series[0],series[Math.floor(series.length / 2)],series[series.length -1]].forEach((p)=>{svg +=`<text x="${xAt(p.w).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="9.5" fill="var(--quiet)">${Math.round(p.w)}W</text>`;});if(fatmaxW >=wMin &&fatmaxW <=wMax){const fx =xAt(fatmaxW).toFixed(1);svg +=`<line x1="${fx}" y1="${padT}" x2="${fx}" y2="${padT + ih}" stroke="var(--amber)" stroke-width="1.8" stroke-dasharray="4 3"/>`;svg +=`<text x="${fx}" y="${padT - 5}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--amber)">FATMAX ${Math.round(fatmaxW)}W</text>`;}
+const fatPath =series.map((p,i)=>`${i === 0 ? "M" : "L"}${xAt(p.w).toFixed(1)},${yAt(p.fat || 0).toFixed(1)}`).join(" ");const carbPath =series.map((p,i)=>`${i === 0 ? "M" : "L"}${xAt(p.w).toFixed(1)},${yAt(p.carb || 0).toFixed(1)}`).join(" ");svg +=`<path d="${fatPath}" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;svg +=`<path d="${carbPath}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;$("#metaChart").innerHTML =`<svg class="chart-svg" viewBox="0 0 ${W} ${H}" aria-label="메타볼리즘 지방 탄수화물 대사 곡선">${svg}</svg>`;$("#metaNote").textContent =m?.note ||"파워가 올라갈수록 지방 연소 비중은 줄고 탄수화물 연소 비중이 커져요. (곡선은 FATMAX·FTP 기준 참고 모델)";}
+const PDC_DURATIONS =[
+{key:"5s",sec:5,label:"5초",mult:2.95},{key:"15s",sec:15,label:"15초",mult:2.35},{key:"30s",sec:30,label:"30초",mult:1.90},{key:"1m",sec:60,label:"1분",mult:1.52},{key:"2m",sec:120,label:"2분",mult:1.32},{key:"5m",sec:300,label:"5분",mult:1.18},{key:"10m",sec:600,label:"10분",mult:1.09},{key:"20m",sec:1200,label:"20분",mult:1.05},{key:"30m",sec:1800,label:"30분",mult:1.02},{key:"60m",sec:3600,label:"60분",mult:1.00},];function loadPdcManual(){try{const obj =JSON.parse(localStorage.getItem(KEYS.pdc)||"{}");return obj &&typeof obj ==="object"?obj:{};}catch{return{};}
+}
+function estimateCpModel(pts,ftp){const fitPts =pts.filter((p)=>p.valW !==null &&p.sec >=60 &&p.sec <=1800 &&p.source ==="입력값");if(fitPts.length >=2){let sx =0,sy =0,sxx =0,sxy =0;const n =fitPts.length;for(const p of fitPts){const x =1 / p.sec;const y =p.valW;sx +=x;sy +=y;sxx +=x *x;sxy +=x *y;}
+const denom =n *sxx -sx *sx;if(Math.abs(denom)>1e-12){const wPrime =(n *sxy -sx *sy)/ denom;const cp =(sy -wPrime *sx)/ n;if(cp >50 &&wPrime >3000 &&wPrime <60000){return{cp:Math.round(cp),wPrime:Math.round(wPrime),fitted:true};}
+}
+}
+const cp =Math.round(ftp *1.0);const wPrime =Math.round(ftp *65);return{cp,wPrime,fitted:false};}
+function renderPowerCurve(rides){const{weight,ftp}=loadSettings();const manual =loadPdcManual();const maxWFromRides =rides.reduce((m,r)=>Math.max(m,r.maxW ||0),0);const rawPts =PDC_DURATIONS.map((d)=>{const mVal =parseFloat(manual[d.key]);if(Number.isFinite(mVal)&&mVal >0){return{...d,valW:Math.round(mVal),source:"입력값"};}
+if(d.key ==="5s" &&maxWFromRides >0){return{...d,valW:Math.round(maxWFromRides),source:"기록 최대"};}
+const minReq =d.sec / 60;const durBest =rides
+.filter((r)=>(r.movingMin ||0)>=minReq &&(r.avgW >0 ||r.npW >0))
+.reduce((m,r)=>Math.max(m,r.avgW ||0),0);if(d.sec >=600 &&durBest >0){return{...d,valW:Math.round(durBest),source:"평균 최대"};}
+return{...d,valW:null,source:"미도전"};});let extPot ={};try{const rp =JSON.parse(localStorage.getItem(KEYS.pdcPot)||"{}");if(rp &&typeof rp ==="object")extPot =rp;}catch{}
+const hasExtPot =Object.keys(extPot).length >=3;const model =estimateCpModel(rawPts,ftp);const pts =rawPts.map((p)=>{const effSec =p.sec <30?Math.max(12,p.sec *0.75 +10):p.sec;const cpEst =Math.round(model.cp +model.wPrime / effSec);const ftpEst =Math.round(ftp *p.mult);const extW =parseFloat(extPot[p.key]);const potW =Number.isFinite(extW)&&extW >0
+?Math.max(Math.round(extW),p.valW ||0)
+:(model.fitted?Math.max(cpEst,p.valW ||0):Math.max(ftpEst,p.valW ||0));const gapW =p.valW !==null?potW -p.valW:potW;const isUntried =p.valW ===null;const isUnder =p.valW !==null &&(potW -p.valW)>=Math.max(15,potW *0.05);return{...p,potW,gapW,isUntried,isUnder};});const recCandidate =pts
+.filter((p)=>p.sec >=60 &&(p.isUntried ||p.isUnder))
+.sort((a,b)=>(a.isUntried ===b.isUntried?b.gapW -a.gapW:a.isUntried?-1:1))[0];$("#pdcSub").textContent =hasExtPot
+?`라이덕 피크 & 추정파워 · ${pdcUnit === "w" ? "W" : "W/kg"}`
+:(model.fitted
+?`실측 기반 CP 모델 · ${pdcUnit === "w" ? "W" : "W/kg"}`
+:`FTP ${Math.round(ftp)}W 잠재 추정 · ${pdcUnit === "w" ? "W" : "W/kg"}`);$("#pdcModelStats").innerHTML =`<div class="metric-tile"><div class="k">추정 CP</div><div class="v">${model.cp}<span>W</span></div></div><div class="metric-tile"><div class="k">무산소 W'</div><div class="v">${(model.wPrime / 1000).toFixed(1)}<span>kJ</span></div></div><div class="metric-tile"><div class="k">도전 추천 구간</div><div class="v">${recCandidate ? recCandidate.label : "없음"}<span>${recCandidate ?`${recCandidate.potW}W 목표`: "달성!"}</span></div></div><div class="metric-tile"><div class="k">미도전 구간</div><div class="v">${pts.filter((p) => p.isUntried).length}<span>/ ${pts.length}개</span></div></div>`;const conv =(w)=>pdcUnit ==="w"?w:w / Math.max(1,weight);const fmtV =(v)=>pdcUnit ==="w"?`${Math.round(v)}`:v.toFixed(2);const allVals =pts.flatMap((p)=>[conv(p.potW),p.valW !==null?conv(p.valW):null]).filter((v)=>v !==null);const vMin =Math.min(...allVals)*0.85;const vMax =Math.max(...allVals)*1.1;const W =320,H =190,padL =38,padR =16,padT =22,padB =28;const iw =W -padL -padR,ih =H -padT -padB;const logMin =Math.log(5),logMax =Math.log(3600);const xAt =(sec)=>padL +((Math.log(sec)-logMin)/(logMax -logMin))*iw;const yAt =(v)=>padT +(1 -(v -vMin)/ Math.max(0.01,vMax -vMin))*ih;let svg ="";for(let g =0;g <=3;g++){const gv =vMin +((vMax -vMin)*g)/ 3;const gy =yAt(gv).toFixed(1);svg +=`<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="var(--line)" stroke-width="1"/>`;svg +=`<text x="${padL - 5}" y="${(parseFloat(gy) + 3.5).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--quiet)">${fmtV(gv)}</text>`;}
+["5s","30s","1m","5m","20m","60m"].forEach((k)=>{const d =PDC_DURATIONS.find((x)=>x.key ===k);if(!d)return;svg +=`<text x="${xAt(d.sec).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="var(--quiet)">${d.label}</text>`;});const potPath =pts.map((p,i)=>`${i === 0 ? "M" : "L"}${xAt(p.sec).toFixed(1)},${yAt(conv(p.potW)).toFixed(1)}`).join(" ");svg +=`<path d="${potPath}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 3" stroke-linecap="round"/>`;pts.filter((p)=>p.isUntried ||p.isUnder).forEach((p)=>{const cx =xAt(p.sec).toFixed(1);const cy =yAt(conv(p.potW)).toFixed(1);svg +=`<circle cx="${cx}" cy="${cy}" r="3.2" fill="var(--card)" stroke="var(--blue)" stroke-width="1.8"/>`;if(["30s","1m","5m","20m"].includes(p.key)){svg +=`<text x="${cx}" y="${(parseFloat(cy) - 7).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--blue)">${fmtV(conv(p.potW))}</text>`;}
+});const realPts =pts.filter((p)=>p.valW !==null);if(realPts.length >=2){const rPath =realPts.map((p,i)=>`${i === 0 ? "M" : "L"}${xAt(p.sec).toFixed(1)},${yAt(conv(p.valW)).toFixed(1)}`).join(" ");svg +=`<path d="${rPath}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;}
+const allRidesForPdc =loadRides().length?loadRides():rides;const findBestRideForPdc =(key,sec,targetW)=>{const altKey =key ==="60m"?"1h":key;let best =null,bestW =0,exact =false;allRidesForPdc.forEach((r)=>{if(r &&r.peaks){const pw =Number(r.peaks[key]||r.peaks[altKey]||0);if(pw >bestW){bestW =pw;best =r;exact =true;}
+}
+});if(best){const matched =!targetW ||Math.abs(bestW -targetW)<=3;return{ride:best,w:bestW,exact,matched};}
+if(key ==="5s"){allRidesForPdc.forEach((r)=>{const mw =Number(r.maxW ||0);if(mw >bestW){bestW =mw;best =r;}
+});if(best)return{ride:best,w:bestW,exact:false,matched:!targetW ||Math.abs(bestW -targetW)<=5};}
+return null;};realPts.forEach((p)=>{const cx =xAt(p.sec).toFixed(1);const cy =yAt(conv(p.valW)).toFixed(1);const br =findBestRideForPdc(p.key,p.sec,p.valW);const hitAttr =(br &&br.matched)?` data-pdc-ride="${escapeAttr(br.ride.id)}" data-pdc-label="${escapeAttr(p.label)}" style="cursor:pointer"`:"";if(br &&br.matched)svg +=`<circle cx="${cx}" cy="${cy}" r="11" fill="transparent"${hitAttr}/>`;svg +=`<circle cx="${cx}" cy="${cy}" r="4.2" fill="var(--accent)" stroke="var(--card)" stroke-width="1.5"${hitAttr}/>`;svg +=`<text x="${cx}" y="${(parseFloat(cy) + 14).toFixed(1)}" text-anchor="middle" font-size="8.8" font-weight="800" fill="var(--text)"${hitAttr}>${fmtV(conv(p.valW))}</text>`;});$("#pdcChart").innerHTML =`<svg class="chart-svg" viewBox="0 0 ${W} ${H}" aria-label="시간별 최대 파워 및 잠재 추정 곡선">${svg}</svg>`;const tableKeys =["5s","30s","1m","5m","10m","20m","60m"];$("#pdcTableBody").innerHTML =pts.filter((p)=>tableKeys.includes(p.key)).map((p)=>{const br =findBestRideForPdc(p.key,p.sec,p.valW);const actualTxt =p.valW !==null
+?(pdcUnit ==="w"?`${p.valW}W`:`${(p.valW / Math.max(1, weight)).toFixed(2)}`)
+:"미도전";const potTxt =pdcUnit ==="w"?`${p.potW}W`:`${(p.potW / Math.max(1, weight)).toFixed(2)}`;let gapTxt ="달성";if(p.isUntried)gapTxt ="도전 추천";else if(p.potW >p.valW){gapTxt =pdcUnit ==="w"
+?`+${p.potW - p.valW}W`
+:`+${((p.potW - p.valW) / Math.max(1, weight)).toFixed(2)}`;}
+const trAttr =(br &&br.matched)?` data-pdc-ride="${escapeAttr(br.ride.id)}" data-pdc-label="${escapeAttr(p.label)}" style="cursor:pointer"`:"";const linkMark =(br &&br.matched)
+?`<span style="font-size:9.5px;color:var(--blue);font-weight:700;margin-left:3px">${br.ride.date.slice(5)}↗</span>`
+:`<span style="font-size:9px;color:var(--quiet);font-weight:600;margin-left:3px">확인중</span>`;return `<tr class="${p.isUntried || p.isUnder ? "" : "cur"}"${trAttr}><td>${p.label}${linkMark}</td><td class="num">${actualTxt}</td><td class="num" style="color:var(--blue)">${potTxt}</td><td class="num" style="font-weight:700;color:${p.isUntried || p.isUnder ? "var(--accent)" : "var(--green)"}">${gapTxt}</td></tr>`;}).join("");const bindPdcJump =(root)=>{if(!root)return;root.querySelectorAll("[data-pdc-ride]").forEach((el)=>{el.addEventListener("click",(e)=>{e.stopPropagation();const rid =el.getAttribute("data-pdc-ride");if(rid)openDetail(rid);});});};bindPdcJump($("#pdcChart"));bindPdcJump($("#pdcTableBody"));}
+function openPdcModal(){const manual =loadPdcManual();$("#pdcInputsGrid").innerHTML =PDC_DURATIONS.map((d)=>`<div class="calc-field"><label for="pdc-in-${d.key}">${d.label} (W)</label><input id="pdc-in-${d.key}" type="number" inputmode="numeric" min="0" placeholder="예: ${Math.round(loadSettings().ftp * d.mult)}" value="${manual[d.key] || ""}"></div>`).join("");$("#pdcOverlay").classList.add("open");}
+function closePdcModal(){$("#pdcOverlay").classList.remove("open");}
+const BIKE_PRESETS ={"mtb-gravel":{crr:0.012,cda:0.44,loss:0.035,label:"MTB 임도"},"mtb-road":{crr:0.007,cda:0.42,loss:0.030,label:"MTB 포장"},"road":{crr:0.004,cda:0.32,loss:0.025,label:"로드"},};function solveClimbSpeed(watts,riderKg,bikeKg,grade,presetKey){const p =BIKE_PRESETS[presetKey]||BIKE_PRESETS["mtb-road"];const m =Math.max(30,riderKg +bikeKg);const g =9.80665;const rho =1.2;const theta =Math.atan(grade);const sinT =Math.sin(theta);const cosT =Math.cos(theta);const pWheel =Math.max(1,watts *(1 -p.loss));const powerForV =(v)=>{const fGrav =m *g *sinT;const fRoll =p.crr *m *g *cosT;const fAero =0.5 *rho *p.cda *v *v;return(fGrav +fRoll +fAero)*v;};let lo =0.1,hi =25;for(let i =0;i <60;i++){const mid =(lo +hi)/ 2;if(powerForV(mid)<pWheel)lo =mid;else hi =mid;}
+return(lo +hi)/ 2;}
+function fmtDurSec(sec){if(!Number.isFinite(sec)||sec <=0)return "--:--";const s =Math.round(sec);const h =Math.floor(s / 3600);const m =Math.floor((s % 3600)/ 60);const r =s % 60;if(h >0)return `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;return `${m}:${String(r).padStart(2, "0")}`;}
+function estimateFtpSegTime(seg){const{weight,ftp}=loadSettings();const riderKg =Math.max(35,Number(weight)||70);const baseFtp =Math.max(100,Number(ftp)||240);const isMtb =/임도|MTB/.test(`${seg.name} ${seg.ridesRef || ""}`);const presetKey =isMtb?"mtb-gravel":"road";const bikeKg =isMtb?10.5:7.8;const distM =Math.max(100,Number(seg.distKm ||1)*1000);const elevM =Math.max(0,Number(seg.elevM ||0));const grade =elevM / distM;const v =solveClimbSpeed(baseFtp,riderKg,bikeKg,grade,presetKey);const sec =distM / Math.max(0.1,v);return{sec,watts:Math.round(baseFtp),label:isMtb?"MTB":"로드",presetKey,bikeKg};}
+function renderSegSearch(){const el =$("#segSearchResults");const sub =$("#segSearchSub");if(!el)return;const q =($("#segSearchInput")?.value ||"").trim().toLowerCase();const{weight,ftp}=loadSettings();const list =POPULAR_SEGMENTS.filter((s)=>{if(!q)return true;return `${s.name} ${s.region || ""} ${s.ridesRef || ""}`.toLowerCase().includes(q);});if(sub)sub.textContent =`FTP ${Math.round(ftp || 240)}W · ${list.length}개 구간`;if(!list.length){el.innerHTML =`<div class="empty" style="padding:16px 8px;font-size:12.5px">일치하는 구간이 없어요.<br>아래 <b>스트라바 구간 탐색</b>이나 <b>추가 요청</b>을 눌러 주세요.</div>`;return;}
+el.innerHTML =list.map((s)=>{const ftpEst =estimateFtpSegTime(s);const grade =(s.distKm >0?((s.elevM ||0)/(s.distKm *1000))*100:0).toFixed(1);return `<button type="button" class="seg-item" data-pick-seg="${escapeAttr(s.id)}"><span style="font-size:11px;font-weight:800;color:var(--quiet)">${escapeHtml(s.region || "")}</span><div style="min-width:0"><div class="seg-title" style="font-size:13px">${escapeHtml(s.name)}</div><div class="seg-sub" style="font-size:11px">${Number(s.distKm || 0).toFixed(1)}km · +${Math.round(s.elevM || 0)}m · ${grade}% · ${ftpEst.label}</div></div><div class="seg-time"><span style="display:block;font-size:9.5px;font-weight:700;color:var(--quiet);line-height:1.1">예상시간</span><span style="color:var(--accent);font-weight:800">${fmtDurSec(ftpEst.sec)}</span><span class="mine" style="font-size:10px;color:var(--quiet)">FTP ${ftpEst.watts}W</span></div></button>`;}).join("");el.querySelectorAll("[data-pick-seg]").forEach((btn)=>{btn.addEventListener("click",()=>{const seg =POPULAR_SEGMENTS.find((x)=>x.id ===btn.getAttribute("data-pick-seg"));if(!seg)return;const est =estimateFtpSegTime(seg);toast(`${seg.name} · FTP 예상 ${fmtDurSec(est.sec)}`);});});}
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+function toast(msg) {
+const el = $("#toast");
+el.textContent = msg;
+el.classList.add("show");
+clearTimeout(toast._t);
+toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+function loadPrefs() {
+const def = { lang: "ko", unit: "metric", country: "KR", tz: "auto" };
+try {
+const p = JSON.parse(localStorage.getItem(KEYS.prefs) || "null");
+if (p && typeof p === "object") return { ...def, ...p };
+} catch {}
+return def;
+}
+function savePrefs(patch) {
+const next = { ...loadPrefs(), ...patch };
+localStorage.setItem(KEYS.prefs, JSON.stringify(next));
+return next;
+}
+const I18N = {
+ko: {
+tabs: { overview: "요약", rides: "기록", rank: "순위", import: "불러오기" },
+globalTitle: "언어 · 단위 · 국가 · 시간대",
+globalSub: "글로벌 설정",
+globalNote: "언어·단위를 바꾸면 화면과 거리·고도·속도 표시가 바로 바뀌어요.",
+savedMsg: "글로벌 설정을 저장했어요!",
+kpiDist: "총 거리", kpiElev: "획득고도", kpiSpeed: "평균 속도",
+unitBadge: "미터법", impBadge: "야드파운드",
+},
+en: {
+tabs: { overview: "Overview", rides: "Rides", rank: "Rankings", import: "Import" },
+globalTitle: "Language · Units · Region · Timezone",
+globalSub: "Global Settings",
+globalNote: "Changes apply immediately to labels and distance/elevation/speed units.",
+savedMsg: "Global settings saved!",
+kpiDist: "Distance", kpiElev: "Elevation", kpiSpeed: "Avg Speed",
+unitBadge: "Metric", impBadge: "Imperial",
+},
+ja: {
+tabs: { overview: "サマリー", rides: "記録", rank: "ランキング", import: "取込" },
+globalTitle: "言語・単位・国・タイムゾーン",
+globalSub: "グローバル設定",
+globalNote: "言語や単位を変更すると表示と距離・獲得標高・速度がすぐ切り替わります。",
+savedMsg: "グローバル設定を保存しました！",
+kpiDist: "総距離", kpiElev: "獲得標高", kpiSpeed: "平均速度",
+unitBadge: "メートル法", impBadge: "ヤード・ポンド法",
+},
+};
+function applyPrefsUI() {
+const p = loadPrefs();
+const t = I18N[p.lang] || I18N.ko;
+document.documentElement.lang = p.lang || "ko";
+if ($("#prefLang")) $("#prefLang").value = p.lang;
+if ($("#prefUnit")) $("#prefUnit").value = p.unit;
+if ($("#prefCountry")) $("#prefCountry").value = p.country;
+if ($("#prefTz")) $("#prefTz").value = p.tz;
+if ($("#globalTitle")) $("#globalTitle").textContent = t.globalTitle;
+if ($("#globalSub")) $("#globalSub").textContent = `${t.globalSub} · ${p.country} · ${p.tz === "auto" ? "Auto TZ" : p.tz}`;
+if ($("#globalNote")) $("#globalNote").textContent = t.globalNote;
+["overview", "rides", "rank", "import"].forEach((k) => {
+const btn = document.querySelector(`.tab[data-tab="${k}"] span`);
+if (btn && t.tabs[k]) btn.textContent = t.tabs[k];
+});
+if (p.unit === "imperial") {
+const dEl = $("#kpiDist");
+if (dEl) {
+const km = parseFloat((dEl.dataset.km || dEl.textContent || "0").replace(/,/g, ""));
+if (!dEl.dataset.km && Number.isFinite(km)) dEl.dataset.km = String(km);
+const baseKm = parseFloat(dEl.dataset.km || "0");
+if (Number.isFinite(baseKm) && baseKm > 0) dEl.innerHTML = `${fmtNum(baseKm * 0.621371, 1)}<span>mi</span>`;
+}
+const eEl = $("#kpiElev");
+if (eEl) {
+const m = parseFloat((eEl.dataset.m || eEl.textContent || "0").replace(/,/g, ""));
+if (!eEl.dataset.m && Number.isFinite(m)) eEl.dataset.m = String(m);
+const baseM = parseFloat(eEl.dataset.m || "0");
+if (Number.isFinite(baseM) && baseM >= 0) eEl.innerHTML = `${fmtNum(Math.round(baseM * 3.28084))}<span>ft</span>`;
+}
+}
+}
+function loadSettings() {
+const a = parseInt(localStorage.getItem(KEYS.age), 10);
+const h = parseFloat(localStorage.getItem(KEYS.height));
+const w = parseFloat(localStorage.getItem(KEYS.weight));
+const f = parseFloat(localStorage.getItem(KEYS.ftp));
+return {
+age: Number.isFinite(a) && a >= 12 && a <= 95 ? a : 0,
+height: Number.isFinite(h) && h > 0 ? h : 0,
+weight: Number.isFinite(w) && w > 0 ? w : 70,
+ftp: Number.isFinite(f) && f > 0 ? f : 240,
+};
+}
+function renderBodyMetrics(){const{height,weight,ftp}=loadSettings();const bmi =height >0?weight / Math.pow(height / 100,2):0;const ftpWkg =weight >0?ftp / weight:0;const sub =$("#bodySummarySub");if(sub)sub.textContent =height >0?`${height}cm · ${weight}kg · FTP ${Math.round(ftp)}W`:`${weight}kg · FTP ${Math.round(ftp)}W`;const box =$("#bodyMetrics");if(box){box.innerHTML =`<div class="metric-tile"><div class="k">BMI</div><div class="v">${bmi > 0 ? bmi.toFixed(1) : "-"}<span>${bmi > 0 ? "kg/m²" : "키 입력"}</span></div></div><div class="metric-tile"><div class="k">FTP W/kg</div><div class="v">${ftpWkg > 0 ? ftpWkg.toFixed(2) : "-"}<span>W/kg</span></div></div>`;}
+}
+function getMode(){const m =localStorage.getItem(KEYS.mode);return m ==="custom"?"custom":"sample";}
+function loadRides(){if(getMode()==="sample"){return SAMPLE_RIDES.slice().sort((a,b)=>b.date.localeCompare(a.date));}
+const list =[];const seen =new Set();const bulkKeys =[KEYS.bulk,"sa:rides_b0","sa:rides_b1","sa:rides_b2","sa:rides_b3","sa:rides_b4","sa:rides_b5"];for(const bk of bulkKeys){try{const bulk =JSON.parse(localStorage.getItem(bk)||"[]");if(Array.isArray(bulk)){for(const r of bulk){if(r &&r.id &&!seen.has(r.id)){seen.add(r.id);list.push(r);}
+}
+}
+}catch{}
+}
+let ids =[];try{ids =JSON.parse(localStorage.getItem(KEYS.ids)||"[]");}catch{ids =[];}
+if(Array.isArray(ids)){for(const id of ids){if(seen.has(id))continue;const raw =localStorage.getItem(KEYS.prefix +id);if(!raw)continue;try{const obj =JSON.parse(raw);if(obj &&obj.id){seen.add(obj.id);list.push(obj);}
+}catch{}
+}
+}
+return list.sort((a,b)=>(b.date ||"").localeCompare(a.date ||""));}
+function saveCustomRides(newRides,replaceAll =false){let ids =[];if(!replaceAll &&getMode()==="custom"){try{ids =JSON.parse(localStorage.getItem(KEYS.ids)||"[]");}catch{ids =[];}
+if(!Array.isArray(ids))ids =[];}else{clearStoredRidesOnly();ids =[];}
+const existing =new Set(ids);let added =0;for(const r of newRides){if(!existing.has(r.id)){ids.push(r.id);existing.add(r.id);added++;}
+localStorage.setItem(KEYS.prefix +r.id,JSON.stringify(r));}
+localStorage.setItem(KEYS.ids,JSON.stringify(ids));localStorage.setItem(KEYS.mode,"custom");return added;}
+function clearStoredRidesOnly(){let ids =[];try{ids =JSON.parse(localStorage.getItem(KEYS.ids)||"[]");}catch{ids =[];}
+if(Array.isArray(ids)){for(const id of ids)localStorage.removeItem(KEYS.prefix +id);}
+localStorage.removeItem(KEYS.ids);localStorage.removeItem(KEYS.bulk);for(let i =0;i <6;i++)localStorage.removeItem("sa:rides_b" +i);}
+function deleteOneRide(id){if(getMode()==="sample"){const kept =SAMPLE_RIDES.filter((r)=>r.id !==id).map((r)=>({...r,source:"custom"}));saveCustomRides(kept,true);return;}
+let ids =[];try{ids =JSON.parse(localStorage.getItem(KEYS.ids)||"[]");}catch{ids =[];}
+ids =Array.isArray(ids)?ids.filter((x)=>x !==id):[];localStorage.removeItem(KEYS.prefix +id);localStorage.setItem(KEYS.ids,JSON.stringify(ids));}
+function filterRides(rides){const now =new Date();return rides.filter((r)=>{if(activeFilter ==="mtb")return r.type ==="mtb";if(activeFilter ==="road")return r.type ==="road";if(activeFilter ==="indoor")return r.type ==="indoor";if(activeFilter ==="other")return r.type ==="other";if(activeFilter ==="run")return r.type ==="run";if(activeFilter ==="7d" ||activeFilter ==="30d" ||activeFilter ==="365d"){const d =new Date(r.date +"T00:00:00");if(Number.isNaN(d.getTime()))return false;const diff =(now -d)/ 86400000;const lim =activeFilter ==="7d"?7:activeFilter ==="30d"?30:365;return diff <=lim;}
+return true;});}
+function fmtNum(n,d =0){if(!Number.isFinite(n))return "0";return n.toLocaleString("ko-KR",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function fmtTime(min){const m =Math.max(0,Math.round(min ||0));const h =Math.floor(m / 60);const rem =m % 60;return h >0?`${h}h ${rem}m`:`${rem}m`;}
+function typeLabel(t){if(t ==="mtb")return "MTB";if(t ==="road")return "라이딩";if(t ==="indoor")return "로라·실내";if(t ==="run")return "러닝";if(t ==="other")return "E-Bike";return "기타";}
+function typeColor(t){if(t ==="mtb")return "var(--accent)";if(t ==="road")return "var(--accent)";if(t ==="indoor")return "var(--amber)";if(t ==="run")return "var(--green)";if(t ==="other")return "var(--blue)";return "var(--faint)";}
+function getWeekKey(dateStr){const d =new Date(dateStr +"T00:00:00");if(Number.isNaN(d.getTime()))return "";const day =d.getDay()||7;d.setDate(d.getDate()-day +1);return `${d.getMonth() + 1}/${d.getDate()}`;}
+function renderWeeklyChart(rides){const el =$("#weeklyChart");const src =loadRides().length?loadRides():rides;if(!src.length){el.innerHTML =`<div class="empty">표시할 기록이 없어요.</div>`;return;}
+const map =new Map();for(const r of src){if(!r.date)continue;let k =r.date,label =r.date.slice(5);if(distUnit ==="week"){k =getWeekKey(r.date);label =k;}else if(distUnit ==="month"){k =r.date.slice(0,7);label =k.slice(2);}
+if(!k)continue;const prev =map.get(k);map.set(k,{key:label,date:prev &&prev.date <r.date?prev.date:r.date,dist:(prev?.dist ||0)+(r.distKm ||0),elev:(prev?.elev ||0)+(r.elevM ||0),min:(prev?.min ||0)+(r.movingMin ||0),});}
+const weeks =Array.from(map.values()).sort((a,b)=>a.date.localeCompare(b.date));const maxD =Math.max(10,...weeks.map((w)=>w.dist));const H =176,padB =40,padT =22,padX =14;const step =44;const W =Math.max(320,padX *2 +weeks.length *step);const barW =Math.min(28,step *0.6);const bars =weeks.map((w,i)=>{const h =Math.max(4,((w.dist / maxD)*(H -padB -padT)));const x =padX +i *step +(step -barW)/ 2;const y =H -padB -h;const isLast =i ===weeks.length -1;const hrsTxt =w.min >0?`${(w.min / 60).toFixed(1)}h`:"-";return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${isLast ? "var(--accent)" : "var(--fill)"}"></rect><text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text)">${Math.round(w.dist)}</text><text x="${(x + barW / 2).toFixed(1)}" y="${H - 21}" text-anchor="middle" font-size="9.5" fill="var(--quiet)">${w.key}</text><text x="${(x + barW / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--blue)">${hrsTxt}</text>`;}).join("");el.innerHTML =`<div class="chart-scroll _c5"><svg class="chart-svg" style="width:${W}px;max-width:none;height:${H}px;display:block" viewBox="0 0 ${W} ${H}" aria-label="거리 막대 그래프">${bars}</svg></div>${weeks.length > 6 ?`<input type="range" min="0" max="100" value="100" aria-label="거리 그래프 가로 이동" class="chart-drag _c3">` : ""}`;const sc =el.querySelector(".chart-scroll");const rng =el.querySelector(".chart-drag");if(sc){sc.scrollLeft =sc.scrollWidth;if(rng){const syncToBar =()=>{const maxS =Math.max(1,sc.scrollWidth -sc.clientWidth);rng.value =String(Math.round((sc.scrollLeft / maxS)*100));};rng.addEventListener("input",()=>{const maxS =Math.max(0,sc.scrollWidth -sc.clientWidth);sc.scrollLeft =(parseFloat(rng.value)/ 100)*maxS;});sc.addEventListener("scroll",syncToBar,{passive:true});}
+}
+const uLbl =distUnit ==="day"?"일":distUnit ==="week"?"주":"개월";$("#weeklySub").textContent =`전체 ${weeks.length}${uLbl} · km / 시간(h)`;}
+
+function getVo2Info(){const s=loadSettings();const w=Number(s.weight)>0?Number(s.weight):65;const ftp=Number(s.ftp)>0?Number(s.ftp):220;let meta=null;try{meta=JSON.parse(localStorage.getItem("sa:metabolism")||"null");}catch{}let pdc=null;try{pdc=JSON.parse(localStorage.getItem("sa:pdc")||"null");}catch{}const mVo2=meta&&Number(meta.vo2max)>0?Number(meta.vo2max):null;const p5=pdc&&Number(pdc["5m"])>0?Number(pdc["5m"]):null;const estVo2=p5?Math.round(10.8*(p5/w)+7):Math.round(10.8*(ftp/w)+7);return {val:mVo2||estVo2,isReal:!!mVo2,wkg:ftp/w,w,ftp};}
+function renderVo2Chart(rides){const el=$("#vo2Chart"),stats=$("#vo2Stats"),sub=$("#vo2Sub"),note=$("#vo2Note");if(!el)return;const info=getVo2Info();const src=loadRides().length?loadRides():rides;const valid=src.filter(r=>r.avgW>0&&r.date);if(!valid.length){if(sub)sub.textContent="파워 기록 필요";if(stats)stats.innerHTML="";el.innerHTML='<div class="empty">파워가 기록된 활동이 있으면 월별 VO₂max 추정 변화가 표시돼요.</div>';return;}const bm=new Map();for(const r of valid){const k=r.date.slice(0,7);const p5=r.peaks&&Number(r.peaks["5m"])>0?Number(r.peaks["5m"]):0;const np=Number(r.npW||r.avgW||0);if(!bm.has(k))bm.set(k,{k,label:k.slice(2),p5:0,np:0,n:0});const b=bm.get(k);b.n++;if(p5>b.p5)b.p5=p5;if(np>b.np)b.np=np;}const pts=Array.from(bm.values()).sort((a,b)=>a.k.localeCompare(b.k)).map(b=>{const usedP5=b.p5>0;const mapEst=usedP5?b.p5:(b.np*1.25);const vo2=Math.round((10.8*(mapEst/info.w)+7)*10)/10;return {...b,vo2,usedP5};});const vals=pts.map(p=>p.vo2).concat([info.val]);const minV=Math.floor(Math.min(...vals)-4),maxV=Math.ceil(Math.max(...vals)+4);const span=Math.max(4,maxV-minV);const step=46,padL=34,padR=20,padT=20,padB=26,H=146,ch=H-padT-padB;const W=Math.max(300,padL+padR+Math.max(1,pts.length-1)*step);const yOf=v=>padT+ch-((v-minV)/span)*ch;const xOf=i=>pts.length===1?padL+(W-padL-padR)/2:padL+i*step;const lineD=pts.map((p,i)=>`${i?"L":"M"}${xOf(i).toFixed(1)},${yOf(p.vo2).toFixed(1)}`).join(" ");const refY=yOf(info.val).toFixed(1);const avgV=(pts.reduce((s,p)=>s+p.vo2,0)/pts.length).toFixed(1);const peakP=pts.reduce((a,b)=>b.vo2>a.vo2?b:a,pts[0]);if(sub)sub.textContent=`전체 ${pts.length}개월 · ml/kg/min`;if(stats)stats.innerHTML=`<div class="metric-tile"><div class="k">${info.isReal?"현재 (실측)":"현재 (추정)"}</div><div class="v">${info.val}<span>ml/kg</span></div></div><div class="metric-tile"><div class="k">월간 최고</div><div class="v">${peakP.vo2}<span>${escapeHtml(peakP.label)}</span></div></div><div class="metric-tile"><div class="k">월간 평균</div><div class="v">${avgV}<span>ml/kg</span></div></div>`;let ticks="";for(let t=0;t<=2;t++){const tv=minV+(span*t/2);const ty=yOf(tv).toFixed(1);ticks+=`<line x1="${padL}" y1="${ty}" x2="${W-padR}" y2="${ty}" stroke="var(--line)" stroke-width="1"/><text x="${padL-6}" y="${(+ty+3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="var(--quiet)">${Math.round(tv)}</text>`;}const dots=pts.map((p,i)=>{const cx=xOf(i).toFixed(1),cy=yOf(p.vo2).toFixed(1);const col=p.usedP5?"#FC4C02":"#0EA5E9";return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="${col}" stroke="#fff" stroke-width="1.2"/><text x="${cx}" y="${(+cy-7).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink)">${p.vo2.toFixed(0)}</text><text x="${cx}" y="${H-8}" text-anchor="middle" font-size="9" fill="var(--quiet)">${escapeHtml(p.label)}</text>`;}).join("");const needScroll=W>310;el.innerHTML=`<div class="vo2-chart-scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="display:block">${ticks}<line x1="${padL}" y1="${refY}" x2="${W-padR}" y2="${refY}" stroke="#16A34A" stroke-width="1.2" stroke-dasharray="4 3"/><text x="${W-padR}" y="${(+refY-4).toFixed(1)}" text-anchor="end" font-size="9" font-weight="700" fill="#16A34A">현재 ${info.val}</text><path d="${lineD}" fill="none" stroke="#FC4C02" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg></div>${needScroll?'<input type="range" class="vo2-chart-drag" min="0" max="100" value="100" aria-label="VO2max 차트 가로 이동">':""}`;const sc=el.querySelector(".vo2-chart-scroll"),rg=el.querySelector(".vo2-chart-drag");if(sc){sc.scrollLeft=sc.scrollWidth;if(rg){rg.addEventListener("input",()=>{const mx=sc.scrollWidth-sc.clientWidth;if(mx>0)sc.scrollLeft=(rg.value/100)*mx;});sc.addEventListener("scroll",()=>{const mx=sc.scrollWidth-sc.clientWidth;if(mx>0)rg.value=Math.round((sc.scrollLeft/mx)*100);},{passive:true});}}if(note)note.textContent=`주황 점: 실측 5분 피크 기반 · 파랑 점: 최고 NP×1.25 추정 · 초록 점선: 현재 ${info.isReal?"라이덕 기준":"추정"} ${info.val} ml/kg/min`;}
+function renderEfficiencyChart(rides){const el =$("#efChart");const statsEl =$("#efStats");const subEl =$("#efSub");const srcRides =loadRides().length?loadRides():rides;const valid =srcRides.filter((r)=>r.avgW >0 &&r.avgHr >0 &&r.date);if(!valid.length){subEl.textContent ="파워·심박 동시 기록 필요";statsEl.innerHTML ="";el.innerHTML =`<div class="empty">파워와 심박이 모두 기록된 활동이 있으면 심박 대비 파워(W/bpm) 그래프가 보여요.</div>`;return;}
+const buckets =new Map();for(const r of valid){let key =r.date;let label =r.date.slice(5);if(efUnit ==="week"){key =getWeekKey(r.date)||r.date;label =key;}else if(efUnit ==="month"){key =r.date.slice(0,7);label =key.slice(2);}
+const ef =r.avgW / r.avgHr;if(!buckets.has(key))buckets.set(key,{key,label,sum:0,sumW:0,sumHr:0,count:0});const b =buckets.get(key);b.sum +=ef;b.sumW +=r.avgW;b.sumHr +=r.avgHr;b.count +=1;}
+const unitKr =efUnit ==="day"?"일별":efUnit ==="week"?"주간 평균":"월간 평균";const pts =Array.from(buckets.values())
+.sort((a,b)=>a.key.localeCompare(b.key))
+.map((b)=>({key:b.key,label:b.label,val:b.sum / b.count,avgW:Math.round(b.sumW / b.count),avgHr:Math.round(b.sumHr / b.count),count:b.count,}));const vals =pts.map((p)=>p.val);const latest =vals[vals.length -1];const avg =vals.reduce((s,v)=>s +v,0)/ vals.length;const best =Math.max(...vals);const prev =vals.length >=2?vals[vals.length -2]:null;const diff =prev !==null?latest -prev:null;subEl.textContent =`${unitKr} · ${valid.length}건 집계`;statsEl.innerHTML =`<div class="metric-tile"><div class="k">최근</div><div class="v">${latest.toFixed(2)}<span>W/bpm</span></div></div><div class="metric-tile"><div class="k">평균</div><div class="v">${avg.toFixed(2)}<span>W/bpm</span></div></div><div class="metric-tile"><div class="k">최고</div><div class="v">${best.toFixed(2)}<span>W/bpm</span></div></div><div class="metric-tile"><div class="k">직전 대비</div><div class="v">${diff === null ? "-" : (diff >= 0 ? "+" : "") + diff.toFixed(2)}<span>${diff === null ? "" : "W/bpm"}</span></div></div>`;const H =170,padX =24,padT =24,padB =26;const W =Math.max(300,padX *2 +Math.max(0,pts.length -1)*48);const iw =W -padX *2,ih =H -padT -padB;const vMin =Math.min(...vals);const vMax =Math.max(...vals);const span =Math.max(0.15,vMax -vMin);const yMin =Math.max(0,vMin -span *0.25);const yMax =vMax +span *0.25;const xAt =(i)=>pts.length ===1?padX +iw / 2:padL_ef +(i /(pts.length -1))*iw;const padL_ef =padX;const yAt =(v)=>padT +(1 -(v -yMin)/ Math.max(0.01,yMax -yMin))*ih;let svg ="";let yAxisSvg ="";for(let g =0;g <=2;g++){const gv =yMin +((yMax -yMin)*g)/ 2;const gy =yAt(gv).toFixed(1);svg +=`<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="var(--line)" stroke-width="1"/>`;yAxisSvg +=`<text x="34" y="${(parseFloat(gy) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--quiet)">${gv.toFixed(2)}</text>`;}
+if(pts.length >=2){const lineD =pts.map((p,i)=>`${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(p.val).toFixed(1)}`).join(" ");const areaD =`${lineD} L${xAt(pts.length - 1).toFixed(1)},${(padT + ih).toFixed(1)} L${xAt(0).toFixed(1)},${(padT + ih).toFixed(1)} Z`;svg +=`<path d="${areaD}" fill="var(--green)" fill-opacity="0.14"/>`;svg +=`<path d="${lineD}" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;}
+pts.forEach((p,i)=>{const cx =xAt(i).toFixed(1);const cy =yAt(p.val).toFixed(1);svg +=`<circle cx="${cx}" cy="${cy}" r="4" fill="var(--green)" stroke="var(--card)" stroke-width="1.5"/>`;svg +=`<text x="${cx}" y="${(parseFloat(cy) - 8).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">${p.val.toFixed(2)}</text>`;svg +=`<text x="${cx}" y="${H - 7}" text-anchor="middle" font-size="9" fill="var(--quiet)">${escapeHtml(p.label)}</text>`;});const yCol =`<svg style="width:38px;flex-shrink:0;height:${H}px;display:block" viewBox="0 0 38 ${H}" aria-hidden="true">${yAxisSvg}</svg>`;const showChartDrag =pts.length >6;el.innerHTML =`<div style="display:flex;align-items:flex-start"> ${yCol} <div class="ef-chart-scroll _c5"><svg class="chart-svg" style="width:${W}px;max-width:none;height:${H}px;display:block" viewBox="0 0 ${W} ${H}" aria-label="심박 대비 파워 그래프">${svg}</svg></div></div> ${showChartDrag ?`<input type="range" class="ef-chart-drag" min="0" max="100" value="100" aria-label="심박 대비 파워 그래프 가로 이동" style="width:100%;margin-top:4px;accent-color:var(--green);cursor:pointer">`: ""}`;const cSc =el.querySelector(".ef-chart-scroll");const cBar =el.querySelector(".ef-chart-drag");if(cSc){cSc.scrollLeft =cSc.scrollWidth;if(cBar){const syncC =()=>{const max =Math.max(1,cSc.scrollWidth -cSc.clientWidth);cBar.value =String(Math.round((cSc.scrollLeft / max)*100));};cBar.addEventListener("input",()=>{const max =Math.max(0,cSc.scrollWidth -cSc.clientWidth);cSc.scrollLeft =(Number(cBar.value)/ 100)*max;});cSc.addEventListener("scroll",syncC,{passive:true});}
+}
+}
+function renderPowerChart(rides){const el =$("#powerChart");const src =loadRides().length?loadRides():rides;const validSrc =src.filter((r)=>r.date &&(r.avgW >0 ||r.avgHr >0));let pts =[];if(pwrUnit ==="day"){pts =validSrc.slice().sort((a,b)=>a.date.localeCompare(b.date)).map((r)=>({label:r.date.slice(5),date:r.date,avgW:r.avgW ||0,avgHr:r.avgHr ||0}));}else{const bMap =new Map();for(const r of validSrc){const k =pwrUnit ==="week"?getWeekKey(r.date):r.date.slice(0,7);if(!k)continue;const label =pwrUnit ==="week"?k:k.slice(2);if(!bMap.has(k))bMap.set(k,{label,date:r.date,wSum:0,wCnt:0,hSum:0,hCnt:0});const b =bMap.get(k);if(r.date <b.date)b.date =r.date;if(r.avgW >0){b.wSum +=r.avgW;b.wCnt +=1;}if(r.avgHr >0){b.hSum +=r.avgHr;b.hCnt +=1;}}pts =Array.from(bMap.values()).sort((a,b)=>a.date.localeCompare(b.date)).map((b)=>({label:b.label,date:b.date,avgW:b.wCnt?b.wSum / b.wCnt:0,avgHr:b.hCnt?b.hSum / b.hCnt:0}));}
+if(pts.length <2){el.innerHTML =`<div class="empty">파워·심박 데이터가 있는 기록이 2건 이상이면 추이선이 보여요.</div>`;return;}
+const H =164,padX =24,padT =22,padB =26;const W =Math.max(320,padX *2 +(pts.length -1)*44);const iw =W -padX *2,ih =H -padT -padB;const xAt =(i)=>padX +(i /(pts.length -1))*iw;const wVals =pts.map((p)=>p.avgW).filter((v)=>v >0);const hVals =pts.map((p)=>p.avgHr).filter((v)=>v >0);let out ="";let yAxisSvg ="";if(wVals.length >=2){const wMin =Math.floor((Math.min(...wVals)-15)/ 10)*10;const wMax =Math.ceil((Math.max(...wVals)+15)/ 10)*10;const yW =(v)=>padT +(1 -(v -wMin)/ Math.max(1,wMax -wMin))*ih;for(let g =0;g <=3;g++){const gv =Math.round(wMin +((wMax -wMin)*g)/ 3);const gy =yW(gv).toFixed(1);out +=`<line x1="0" y1="${gy}" x2="${W}" y2="${gy}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 2"/>`;yAxisSvg +=`<text x="38" y="${(parseFloat(gy) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--accent)">${gv}W</text>`;}
+const valid =pts.map((p,i)=>p.avgW >0?{x:xAt(i),y:yW(p.avgW),v:Math.round(p.avgW)}:null).filter(Boolean);const d =valid.map((p,i)=>`${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");out +=`<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;out +=valid.map((p)=>`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="var(--accent)"/><text x="${p.x.toFixed(1)}" y="${(p.y - 7).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--accent)">${p.v}</text>`).join("");}
+if(hVals.length >=2){const hMin =Math.min(...hVals)-8,hMax =Math.max(...hVals)+8;const yH =(v)=>padT +(1 -(v -hMin)/ Math.max(1,hMax -hMin))*ih;const valid =pts.map((p,i)=>p.avgHr >0?{x:xAt(i),y:yH(p.avgHr),v:Math.round(p.avgHr)}:null).filter(Boolean);const d =valid.map((p,i)=>`${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");out +=`<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>`;out +=valid.map((p)=>`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="var(--blue)"/>`).join("");}
+pts.forEach((p,i)=>{if(pts.length <=10 ||i ===0 ||i ===pts.length -1 ||i % 2 ===0){out +=`<text x="${xAt(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="var(--quiet)">${escapeHtml(p.label)}</text>`;}
+});const yCol =yAxisSvg?`<svg style="width:42px;flex-shrink:0;height:${H}px;display:block" viewBox="0 0 42 ${H}" aria-hidden="true">${yAxisSvg}</svg>`:"";el.innerHTML =`<div style="display:flex;align-items:flex-start">${yCol}<div class="chart-scroll _c5"><svg class="chart-svg" style="width:${W}px;max-width:none;height:${H}px;display:block" viewBox="0 0 ${W} ${H}" aria-label="파워 심박 추이">${out}</svg></div></div>${pts.length > 7 ?`<input type="range" min="0" max="100" value="100" aria-label="파워 심박 추이 가로 이동" class="chart-drag _c3">` : ""}`;const sc =el.querySelector(".chart-scroll");const rng =el.querySelector(".chart-drag");if(sc){sc.scrollLeft =sc.scrollWidth;if(rng){const syncToBar =()=>{const maxS =Math.max(1,sc.scrollWidth -sc.clientWidth);rng.value =String(Math.round((sc.scrollLeft / maxS)*100));};rng.addEventListener("input",()=>{const maxS =Math.max(0,sc.scrollWidth -sc.clientWidth);sc.scrollLeft =(parseFloat(rng.value)/ 100)*maxS;});sc.addEventListener("scroll",syncToBar,{passive:true});}
+}
+}
+function renderTypes(rides){const el =$("#typeBars");if(!rides.length){el.innerHTML =`<div class="empty">기록이 없어요.</div>`;return;}
+const total =rides.reduce((s,r)=>s +(r.distKm ||0),0)||1;const map ={};for(const r of rides)map[r.type]=(map[r.type]||0)+(r.distKm ||0);const items =Object.entries(map).sort((a,b)=>b[1]-a[1]);el.innerHTML =items.map(([k,v])=>{const pct =Math.round((v / total)*100);return `<div class="bar-row"><div style="font-weight:600">${typeLabel(k)}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${typeColor(k)}"></div></div><div class="bar-val">${fmtNum(v, 0)}km · ${pct}%</div></div>`;}).join("");}
+function renderRideList(rides){const q =($("#searchInput").value ||"").trim().toLowerCase();const list =q?rides.filter((r)=>(r.name ||"").toLowerCase().includes(q)||typeLabel(r.type).toLowerCase().includes(q)):rides;$("#ridesCount").textContent =`${list.length}건`;const el =$("#rideList");if(!list.length){el.innerHTML =`<div class="empty">조건에 맞는 기록이 없어요.<br>불러오기 탭에서 CSV나 GPX 파일을 올려 보세요.</div>`;return;}
+el.innerHTML =list.map((r)=>`<button class="ride-row" type="button" data-id="${escapeAttr(r.id)}"><div class="ride-left"><div class="ride-name">${escapeHtml(r.name || "이름 없는 라이딩")}</div><div class="ride-meta"><span>${escapeHtml(r.date || "")}</span><span>· ${typeLabel(r.type)}</span> ${r.avgW > 0 ?`<span>· ${Math.round(r.avgW)}W</span>` : ""}
+${r.avgHr > 0 ? `<span>· ${Math.round(r.avgHr)}bpm</span>`: ""} </div></div><div class="ride-right"><div class="ride-dist">${fmtNum(r.distKm, 1)} km</div><div class="ride-elev">+${fmtNum(r.elevM)} m</div></div></button>`).join("");$$(".ride-row").forEach((btn)=>{btn.addEventListener("click",()=>openDetail(btn.dataset.id));});}
+function renderInbodyCoach(){const out =$("#inbodyResult");if(!out)return;let ib ={};try{ib =JSON.parse(localStorage.getItem(KEYS.inbody)||"{}")||{};}catch{}
+const w =parseFloat(localStorage.getItem(KEYS.weight))||66;const h =parseFloat(localStorage.getItem(KEYS.height))||175;const ftp =parseFloat(localStorage.getItem(KEYS.ftp))||240;let meta =null;try{meta =JSON.parse(localStorage.getItem(KEYS.metabolism)||"null");}catch{}
+const vo2 =meta &&Number.isFinite(Number(meta.vo2max))?Number(meta.vo2max):null;if($("#ibAge")&&!$("#ibAge").matches(":focus"))$("#ibAge").value =ib.age??"";if($("#ibSex")&&ib.sex)$("#ibSex").value =ib.sex;if($("#ibSmm")&&!$("#ibSmm").matches(":focus"))$("#ibSmm").value =ib.smm??"";if($("#ibPbf")&&!$("#ibPbf").matches(":focus"))$("#ibPbf").value =ib.pbf??"";if($("#ibVf")&&!$("#ibVf").matches(":focus"))$("#ibVf").value =ib.vf??"";const savedAge =Number(localStorage.getItem(KEYS.age)||0);const effAge =Number(ib.age)>=15?Number(ib.age):(savedAge >=15?savedAge:NaN);if($("#ibAge")&&!$("#ibAge").matches(":focus"))$("#ibAge").value =Number.isFinite(effAge)?effAge:"";if($("#ibBmr")&&!$("#ibBmr").matches(":focus"))$("#ibBmr").value =ib.bmr??"";if($("#ibBmi")&&!$("#ibBmi").matches(":focus"))$("#ibBmi").value =ib.bmi??"";if($("#ibScore")&&!$("#ibScore").matches(":focus"))$("#ibScore").value =ib.score??"";const age =effAge;const sex =ib.sex ==="F"?"F":"M";const smm =Number(ib.smm);const pbf =Number(ib.pbf);const vf =Number(ib.vf);if(!Number.isFinite(age)||age <15 ||!Number.isFinite(pbf)||pbf <=0){out.innerHTML =`<div style="padding:11px 12px;border-radius:10px;border:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--quiet)"><strong>만 나이</strong>와 <strong>체지방률(%)</strong>을 먼저 넣고 저장하시면, 체중(${w}kg)·FTP(${Math.round(ftp)}W)${vo2 ?`·VO₂max(${vo2})`: ""}까지 묶어 <strong>건강 지수 · 추정 신체나이 · 맞춤 식단/운동</strong>을 바로 계산해 드려요. </div>`;return;}
+const estBmr =Number.isFinite(Number(ib.bmr))&&Number(ib.bmr)>800
+?Math.round(Number(ib.bmr))
+:Math.round(sex ==="M"?(10 *w +6.25 *h -5 *age +5):(10 *w +6.25 *h -5 *age -161));const smmRatio =Number.isFinite(smm)&&smm >0?(smm / w)*100:null;const pbfIdeal =sex ==="M"?13:21;const smmIdeal =sex ==="M"?45:37;const isScoreEst =!(Number.isFinite(Number(ib.score))&&Number(ib.score)>=30);let healthScore =!isScoreEst
+?Math.round(Number(ib.score))
+:Math.round(Math.max(40,Math.min(99,82
+-Math.max(0,Math.abs(pbf -pbfIdeal)*1.4)
++(smmRatio !==null?Math.max(-10,Math.min(12,(smmRatio -smmIdeal)*1.2)):0)
+-(Number.isFinite(vf)&&vf >5?(vf -5)*1.8:0)
++(vo2 &&vo2 >=50?Math.min(8,(vo2 -50)*0.35):0)
+)));if($("#ibScore")&&isScoreEst)$("#ibScore").placeholder =`자동 추정 ${healthScore}점`;let bioDelta =0;bioDelta +=(pbf -(sex ==="M"?15:23))*0.45;if(smmRatio !==null)bioDelta -=(smmRatio -(sex ==="M"?44:36))*0.35;if(Number.isFinite(vf)&&vf >0)bioDelta +=(vf -6)*0.7;if(vo2 &&vo2 >=40)bioDelta -=Math.min(10,(vo2 -42)*0.28);if(ftp / w >=4.0)bioDelta -=Math.min(4,(ftp / w -3.5)*1.5);const bioAge =Math.max(18,Math.min(85,Math.round(age +bioDelta)));const ageDiff =bioAge -age;const ageLabel =ageDiff <0?`실제보다 ${Math.abs(ageDiff)}세 젊음`:(ageDiff ===0?"실제 나이와 동일":`실제보다 ${ageDiff}세 높음`);const now =Date.now();const last30 =loadRides().filter((r)=>{const t =Date.parse(r.date);return Number.isFinite(t)&&(now -t)<=30 *86400000;});const avgRideKcal =Math.round(last30.reduce((s,r)=>s +(r.avgW >0?(r.avgW *r.movingMin *60)/ 1000:(r.movingMin / 60)*450),0)/ 30);const mode =pbf >(sex ==="M"?16:24)?"cut":(smmRatio !==null &&smmRatio <(sex ==="M"?42:34)?"build":"maintain");const modeLabel =mode ==="cut"?"체지방 감량·유지":(mode ==="build"?"근력·제지방 보강":"퍼포먼스 유지");const tdee =Math.round(estBmr *1.35 +avgRideKcal);const targetKcal =Math.max(estBmr +150,tdee +(mode ==="cut"?-300:mode ==="build"?150:0));const protG =Math.round(w *(mode ==="cut"?2.0:mode ==="build"?1.9:1.7));const fatG =Math.round((targetKcal *0.25)/ 9);const carbG =Math.max(120,Math.round((targetKcal -protG *4 -fatG *9)/ 4));const dietTips =[];if(mode ==="cut"){dietTips.push(`<strong>아침·저녁</strong> 단백질 ${Math.round(protG / 3)}g 이상(계란·닭가슴살·그릭요거트) + 채소로 포만감 유지`);dietTips.push(`<strong>라이딩 전·후</strong> 탄수화물 ${Math.round(carbG * 0.4)}g을 운동 전후에 집중 배치해 근손실 방지`);}else if(mode ==="build"){dietTips.push(`<strong>운동 직후 1시간 내</strong> 단백질 25~35g + 빠른 탄수(바나나·우유·밥) 조합으로 회복 가속`);dietTips.push(`<strong>수면 전</strong> 카제인/두부/그릭요거트로 야간 근합성 보조`);}else{dietTips.push(`<strong>평일 기본</strong> 탄수 ${carbG}g · 단백질 ${protG}g · 지방 ${fatG}g 균형 유지`);dietTips.push(`<strong>고강도·장거리 날</strong> 시간당 탄수 60~80g 보급으로 글리코겐 고갈 예방`);}
+if(Number.isFinite(vf)&&vf >=8){dietTips.push(`<strong>내장지방 관리</strong> 액상과당·야식·정제 탄수화물(흰빵·면)을 주 5회 이상 줄여 주세요`);}
+const exTips =[];if(mode ==="cut" ||(Number.isFinite(vf)&&vf >=8)){exTips.push(`<strong>유산소 (주 3~4회)</strong> FATMAX·Z2 강도로 60~90분 지속 라이딩/러닝 (지방 연소 효율 극대화)`);}else{exTips.push(`<strong>유산소 (주 2~3회)</strong> Z2 베이스 유지 + 주 1회 Sweet Spot(88~94% FTP) 2×15~20분`);}
+if(smmRatio !==null &&smmRatio <(sex ==="M"?45:37)){exTips.push(`<strong>하체·코어 웨이트 (주 2회)</strong> 불가리안 스플릿 스쿼트 · 루마니안 데드리프트 · 플랭크 (3세트 × 8~12회)`);}else{exTips.push(`<strong>근력 유지 (주 1~2회)</strong> 싱글레그 스쿼트 · 힙 쓰러스트 · 코어 안정화로 페달링 효율 보강`);}
+exTips.push(`<strong>회복·가동성</strong> 주 1회 완전 휴식 + 고관절·햄스트링 스트레칭 10분 (신체나이·부상 예방 핵심)`);const autoBmi =(h >100 &&w >0)?w / Math.pow(h / 100,2):null;const bmiVal =Number.isFinite(Number(ib.bmi))&&Number(ib.bmi)>=10?Number(ib.bmi):autoBmi;const bmiTag =bmiVal ===null?"-":bmiVal <18.5?"저체중":bmiVal <23?"정상":bmiVal <25?"과체중":"비만";out.innerHTML =`<div class="metric-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="metric-tile"><div class="k">건강 지수 (${ib.score ? "입력" : "추정"})</div><div class="v" style="color:var(--green)">${healthScore}<span>/ 100</span></div></div><div class="metric-tile"><div class="k">추정 신체나이</div><div class="v" style="color:${ageDiff <= 0 ? "var(--green)" : "var(--accent)"}">${bioAge}세<span>${ageLabel}</span></div></div><div class="metric-tile"><div class="k">BMI (${ib.bmi ? "입력" : "자동"})</div><div class="v">${bmiVal !== null ? bmiVal.toFixed(1) : "-"}<span>${bmiTag}</span></div></div><div class="metric-tile"><div class="k">기초대사량 · 추정 TDEE</div><div class="v">${fmtNum(estBmr)}<span>/ ${fmtNum(tdee)} kcal</span></div></div><div class="metric-tile" style="grid-column:1 / -1"><div class="k">골격근 비율 · 목표 전략</div><div class="v">${smmRatio !== null ?`${smmRatio.toFixed(1)}%`: "-"}<span>${modeLabel}</span></div></div></div><div class="_c6"><div class="_c7"><span class="_c1">🥗 하루 맞춤 식단 목표</span><span style="font-size:14px;font-weight:800;color:var(--accent)">${fmtNum(targetKcal)} kcal</span></div><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:8px"> 탄수화물 ${carbG}g · 단백질 ${protG}g · 지방 ${fatG}g <span style="color:var(--quiet);font-weight:500">(최근 30일 라이딩 일평균 ${avgRideKcal}kcal 반영)</span></div><ul class="_c8"> ${dietTips.map((t) =>`<li style="margin-bottom:4px">${t}</li>`).join("")} </ul></div><div class="_c6"><div style="font-size:12.5px;font-weight:800;color:var(--text);margin-bottom:6px">🏋️ 신체나이 개선 운동 추천</div><ul class="_c8"> ${exTips.map((t) =>`<li style="margin-bottom:4px">${t}</li>`).join("")} </ul></div>`;}
+function renderTrainingPlan(){const listEl =$("#planWeekList");const focusEl =$("#planFocusBox");if(!listEl ||!focusEl)return;const mode =localStorage.getItem("sa:plan_mode")||"balanced";$$("#planModeSeg .seg-btn").forEach((b)=>b.classList.toggle("active",b.dataset.pmode ===mode));const ftp =parseFloat(localStorage.getItem(KEYS.ftp))||240;const lthrR =parseFloat(localStorage.getItem(KEYS.lthr));const lthr =Number.isFinite(lthrR)&&lthrR >=100?Math.round(lthrR):163;let meta =null;try{meta =JSON.parse(localStorage.getItem(KEYS.metabolism)||"null");}catch{}
+let lg =null;try{lg =JSON.parse(localStorage.getItem(KEYS.loadGuide)||"null");}catch{}
+let pdc =null,pdcPot =null;try{pdc =JSON.parse(localStorage.getItem(KEYS.pdc)||"null");}catch{}
+try{pdcPot =JSON.parse(localStorage.getItem(KEYS.pdcPot)||"null");}catch{}
+const fatmaxW =(meta &&Number(meta.fatmaxW)>50)?Math.round(Number(meta.fatmaxW)):Math.round(ftp *0.67);const lt1W =(meta &&Number(meta.lt1W)>50)?Math.round(Number(meta.lt1W)):Math.round(ftp *0.79);const lt2W =(meta &&Number(meta.lt2W)>50)?Math.round(Number(meta.lt2W)):Math.round(ftp *0.92);const targetLoadBase =(lg &&Number(lg.target)>50)?Math.round(Number(lg.target)):280;let weakNote ="";if(pdc &&pdcPot){const checkKeys =[["5s","5초 스프린트"],["15s","15초 어택"],["30s","30초 펀치"],["1m","1분 무산소"],["5m","5분 VO₂max"],["20m","20분 FTP"],["60m","60분 지구력"]];let bestGap =0,bestLbl ="";checkKeys.forEach(([k,lbl])=>{const a =Number(pdc[k]),p =Number(pdcPot[k]);if(a >0 &&p >a){const pct =(p -a)/ p;if(pct >bestGap){bestGap =pct;bestLbl =`${lbl} (+${Math.round(p - a)}W 여유)`;}
+}
+});if(bestLbl)weakNote =`잠재 대비 보강 추천: <strong>${bestLbl}</strong>`;}
+const rW =(pct)=>Math.round(ftp *pct);const plans ={balanced:{name:"균형 (올라운드)",loadScale:1.0,focus:`FTP ${Math.round(ftp)}W · FATMAX ${fatmaxW}W · LT2 ${lt2W}W 균형 배분`,days:[
+{d:"월",title:"완전 휴식 / 스트레칭",zone:"회복",color:"var(--quiet)",detail:"하체 가동성 15분 · 수면 보강",min:0,load:0},{d:"화",title:"VO₂max 인터벌",zone:"Z5",color:"var(--accent)",detail:`워밍업 15분 + 4분×4회 (${rW(1.06)}~${rW(1.16)}W, 휴식 4분)`,min:65,load:68},{d:"수",title:"FATMAX 유산소",zone:"Z2",color:"var(--blue)",detail:`${fatmaxW - 10}~${fatmaxW + 10}W 지속 · 심박 ${Math.round(lthr * 0.78)}~${Math.round(lthr * 0.85)}bpm`,min:75,load:52},{d:"목",title:"Sweet Spot / LT2 지속",zone:"Z3~Z4",color:"var(--amber)",detail:`2×18분 (${lt2W - 15}~${lt2W}W, 휴식 6분)`,min:70,load:64},{d:"금",title:"가벼운 리커버리",zone:"Z1",color:"var(--quiet)",detail:`${rW(0.45)}~${rW(0.55)}W · 높은 케이던스 90+rpm`,min:40,load:18},{d:"토",title:"장거리 지구력 + 템포",zone:"Z2~Z3",color:"var(--green)",detail:`${fatmaxW}~${lt1W}W 베이스 · 업힐만 ${lt2W}W 이내`,min:135,load:105},{d:"일",title:"가벼운 그룹·회복",zone:"Z1~Z2",color:"var(--blue)",detail:`${rW(0.50)}~${rW(0.68)}W · 피로 누적 금지`,min:60,load:35},],},climb:{name:"업힐 · FTP 특화",loadScale:1.05,focus:`장거리 업힐 지속력 + LT2(${lt2W}W) ~ FTP(${Math.round(ftp)}W) 끌어올리기`,days:[
+{d:"월",title:"휴식 & 코어 안정화",zone:"회복",color:"var(--quiet)",detail:"플랭크 · 힙 브리지 · 햄스트링 스트레칭 20분",min:0,load:0},{d:"화",title:"언더-오버 역치",zone:"Z4",color:"var(--amber)",detail:`3×12분 (${rW(0.92)}W 2분 ↔ ${rW(1.04)}W 1분 반복)`,min:70,load:74},{d:"수",title:"저강도 베이스",zone:"Z2",color:"var(--blue)",detail:`${fatmaxW - 15}~${fatmaxW + 5}W · 케이던스 85~90rpm`,min:65,load:45},{d:"목",title:"힐클라임 VO₂max",zone:"Z5",color:"var(--accent)",detail:`실내/실외 3분×5회 (${rW(1.08)}~${rW(1.18)}W, 휴식 3분)`,min:65,load:70},{d:"금",title:"완전 휴식",zone:"휴식",color:"var(--quiet)",detail:"토요일 실전 업힐 전 글리코겐 충전",min:0,load:0},{d:"토",title:"실전 업힐 롱 라이드",zone:"Z3~Z4",color:"var(--green)",detail:`고도 중심 · 주요 업힐 ${lt1W}~${lt2W}W 일정 페이스`,min:150,load:120},{d:"일",title:"액티브 리커버리",zone:"Z1",color:"var(--quiet)",detail:`${rW(0.45)}~${rW(0.55)}W 평지 회복 45분`,min:45,load:20},],},fatmax:{name:"FATMAX · 지방연소",loadScale:0.9,focus:`지방 연소 최대 구간(${fatmaxW}W ±10W) 볼륨 극대화`,days:[
+{d:"월",title:"휴식 / 가벼운 걷기",zone:"회복",color:"var(--quiet)",detail:"걷기 30분 + 폼롤러",min:0,load:0},{d:"화",title:"FATMAX 지속 라이딩",zone:"Z2",color:"var(--green)",detail:`${fatmaxW - 10}~${fatmaxW + 10}W 고정 · 공복 아닌 소량 탄수 보급`,min:90,load:62},{d:"수",title:"하체 근력 + 짧은 Z2",zone:"Z2",color:"var(--blue)",detail:`웨이트 30분 + 쿨다운 라이딩 (${rW(0.60)}W)`,min:45,load:30},{d:"목",title:"FATMAX + 템포 블록",zone:"Z2~Z3",color:"var(--green)",detail:`Z2 50분 + LT1(${lt1W}W) 2×12분`,min:80,load:60},{d:"금",title:"리커버리 스핀",zone:"Z1",color:"var(--quiet)",detail:`${rW(0.45)}~${rW(0.55)}W 가볍게 돌리기`,min:40,load:18},{d:"토",title:"롱 FATMAX 베이스",zone:"Z2",color:"var(--blue)",detail:`${fatmaxW - 15}~${fatmaxW + 5}W · 시간당 탄수 40~50g 보급`,min:150,load:100},{d:"일",title:"회복 산책 / 휴식",zone:"휴식",color:"var(--quiet)",detail:"단백질 중심 식사 · 수분 보충",min:0,load:0},],},taper:{name:"대회 피킹 (테이퍼)",loadScale:0.65,focus:`볼륨 35~45% 축소 · 강도 터치 유지로 최상 컨디션 확보`,days:[
+{d:"월",title:"완전 휴식",zone:"휴식",color:"var(--quiet)",detail:"충분한 수면 · 컨디션 체크",min:0,load:0},{d:"화",title:"레이스 페이스 오프너",zone:"Z4~Z5",color:"var(--accent)",detail:`Z2 25분 + ${rW(1.0)}W 4분×2 + 15초 스퍼트×3`,min:50,load:42},{d:"수",title:"가벼운 Z2 유지",zone:"Z2",color:"var(--blue)",detail:`${rW(0.60)}~${rW(0.68)}W 피로 없이 돌리기`,min:45,load:26},{d:"목",title:"짧은 역치 터치",zone:"Z4",color:"var(--amber)",detail:`${lt2W}~${Math.round(ftp)}W 3분×3회 (충분한 휴식)`,min:45,load:34},{d:"금",title:"휴식 / 장비 점검",zone:"휴식",color:"var(--quiet)",detail:"타이어·변속·체결 점검 · 탄수 로딩 시작",min:0,load:0},{d:"토",title:"전날 오프너(Activation)",zone:"Z1~Z5",color:"var(--green)",detail:`Z2 20분 + ${rW(1.05)}W 1분×2 + 10초 스프린트×2`,min:30,load:20},{d:"일",title:"🏁 대회 / 레이스 데이",zone:"레이스",color:"var(--accent)",detail:`초반 ${lt2W}W 과페이싱 금지 · 후반부 집중!`,min:0,load:0},],},};const p =plans[mode]||plans.balanced;let ibAgeFallback =0;try{const ibObj =JSON.parse(localStorage.getItem(KEYS.inbody)||"{}");ibAgeFallback =parseInt(ibObj.age,10)||0;}catch{}
+const ageVal =(parseInt(localStorage.getItem(KEYS.age),10)||ibAgeFallback ||0);let ageProfile ={label:"나이 미입력",factor:1.0,tip:"불러오기 → 내 신체·FTP 설정에서 만 나이를 넣으면 회복 간격과 고강도 강도가 자동 조절돼요.",color:"var(--quiet)"};const adjDays =p.days.map((d)=>({...d}));if(ageVal >=55){ageProfile ={label:`${ageVal}세 · 시니어 맞춤`,factor:0.80,tip:"회복 72시간 확보 · 고강도 주 1회 · 워밍업 15~20분 & 관절·균형 보강 권장",color:"var(--green)"};if(mode !=="taper" &&adjDays[3]){adjDays[3]={...adjDays[3],title:"가벼운 Z2 유산소 + 가동성",zone:"Z2",color:"var(--blue)",detail:`${fatmaxW - 15}~${fatmaxW}W 지속 · 어깨·고관절 스트레칭 15분`,min:55,load:36};}
+if(mode !=="taper" &&adjDays[4]){adjDays[4]={...adjDays[4],title:"완전 휴식 / 스트레칭",zone:"회복",color:"var(--quiet)",detail:"근육·관절 회복 우선 · 가벼운 걷기 20분",min:0,load:0};}
+}else if(ageVal >=45){ageProfile ={label:`${ageVal}세 · 마스터즈 맞춤`,factor:0.90,tip:"회복 48~72시간 확보 · 고강도 주 1~2회 · 워밍업 15분+ & 하체·코어 근력 유지 권장",color:"var(--blue)"};if(mode !=="taper" &&adjDays[4]){adjDays[4]={...adjDays[4],title:"하체·코어 근력 + Z1 회복",zone:"근력·Z1",color:"var(--green)",detail:"스쿼트·런지·플랭크 25분 + 가벼운 스핀 20분 (근감소·관절 보호)",min:45,load:24};}
+}else if(ageVal >=35){ageProfile ={label:`${ageVal}세 · 35+ 맞춤`,factor:0.97,tip:"고강도 세션 사이 최소 48시간 회복 · 수면·코어 보강 병행 권장",color:"var(--blue)"};}else if(ageVal >=12){ageProfile ={label:`${ageVal}세 · 일반 맞춤`,factor:1.0,tip:"회복력이 좋아 주 2회 고강도 소화 가능 · 피로 누적 시 수면 우선",color:"var(--accent)"};}
+const rawSum =adjDays.reduce((s,x)=>s +x.load,0);const baseScale =mode ==="taper"?1:(rawSum >0?Math.max(0.7,Math.min(1.25,targetLoadBase / rawSum)):1);const scale =baseScale *ageProfile.factor;const totLoad =adjDays.reduce((s,x)=>s +Math.round(x.load *scale),0);const totMin =adjDays.reduce((s,x)=>s +(x.min >0?Math.max(20,Math.round(x.min *(mode ==="taper"?1:(ageVal >=55?0.85:ageVal >=45?0.95:1)))):0),0);$("#planSub").textContent =`주간 약 ${totLoad} Load · ${(totMin / 60).toFixed(1)}h`;focusEl.innerHTML =`<div style="padding:7px 10px;border-radius:9px;border:1px solid var(--line);font-size:11.5px;line-height:1.3;color:var(--text)"><strong>${p.name}</strong> · ${p.focus} <div style="margin-top:2px;font-size:11px;color:${ageProfile.color};font-weight:700">${ageProfile.label} · ${ageProfile.tip}</div> ${weakNote ?`<div style="margin-top:2px;color:var(--accent)">${weakNote}</div>`: ""} </div>`;listEl.innerHTML =adjDays.map((day)=>{const ld =Math.round(day.load *scale);const mins =day.min >0?Math.max(20,Math.round(day.min *(mode ==="taper"?1:(ageVal >=55?0.85:ageVal >=45?0.95:1)))):0;return `<div style="display:flex;align-items:flex-start;gap:8px;padding:5px 3px;border-bottom:1px solid var(--line)"><span style="width:20px;flex-shrink:0;font-size:12px;font-weight:800;color:var(--quiet);padding-top:1px">${day.d}</span><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:12.5px;font-weight:800;color:var(--text)">${day.title}</span><span style="font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,${day.color} 15%,transparent);color:${day.color};flex-shrink:0">${day.zone}</span></div><div style="font-size:11px;color:var(--quiet);margin-top:1px;line-height:1.25">${day.detail}</div> ${mins > 0 ?`<div style="font-size:10.5px;font-weight:700;color:var(--text);margin-top:1px">${mins}분 · 예상 ${ld}Load</div>`: ""} </div></div>`;}).join("");}
+const RACE_CALENDAR=(()=>{try{return JSON.parse(localStorage.getItem("sa:race_cal")||"{}");}catch{return{};}})();let raceCalYear ="2027";let raceCalType ="all";let openRaceGpx =null;function getRaceAlerts(){try{const arr =JSON.parse(localStorage.getItem(KEYS.raceAlerts)||"[]");return Array.isArray(arr)?arr:[];}catch{return[];}
+}
+function saveRaceAlerts(arr){localStorage.setItem(KEYS.raceAlerts,JSON.stringify(arr));}
+function renderRaceCalendar(){const el =$("#raceCalList");if(!el)return;const alerts =getRaceAlerts();const alertBar =$("#raceAlertBar");const alertCnt =$("#raceAlertCnt");if(alertBar &&alertCnt){alertCnt.textContent =String(alerts.length);alertBar.style.display =(raceCalYear ==="2027" &&alerts.length >0)?"block":"none";}
+const items =(RACE_CALENDAR[raceCalYear]||[]).filter((r)=>{if(raceCalType ==="all")return true;if(raceCalType ==="mtb_ok")return r.bikes ==="mtb" ||r.bikes ==="both";if(raceCalType ==="both")return r.bikes ==="both";if(raceCalType ==="mtb")return r.bikes ==="mtb";return r.type ===raceCalType;});const todayMs =new Date().setHours(0,0,0,0);$("#raceCalSub").textContent =`${raceCalYear}년 · ${items.length}개 대회`;if(!items.length){el.innerHTML =`<div style="padding:12px 0;text-align:center;font-size:12.5px;color:var(--quiet)">조건에 맞는 대회가 없어요.</div>`;return;}
+const bikeMeta ={both:{label:"로드+MTB",col:"var(--accent)"},mtb:{label:"MTB",col:"var(--green)"},road:{label:"로드",col:"var(--blue)"},check:{label:"차종 확인",col:"var(--quiet)"},};el.innerHTML =items.map((r)=>{const mmdd =r.date.slice(5).replace("-","/");const dMs =Date.parse(r.date +"T00:00:00");const dDiff =Math.round((dMs -todayMs)/ 86400000);const bm =bikeMeta[r.bikes ||(r.type ==="mtb"?"mtb":"check")];const dBadge =raceCalYear ==="2027" &&dDiff >=0
+?`D-${dDiff}`
+:bm.label;const tagCol =bm.col;const rid =`${r.date}|${r.name}`;const on =alerts.includes(rid);const isOpen =openRaceGpx ===rid;const myResMap =getMyRaceResultsMap();const myRes =myResMap.get(r.date)||null;const bellBtn =raceCalYear ==="2027"?`<button type="button" data-race-alert="${escapeAttr(rid)}" style="flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-height:32px;height:32px;padding:0 9px;border-radius:999px;border:1px solid ${on ? "var(--accent)" : "var(--line)"};background:${on ? "var(--accent-soft)" : "transparent"};color:${on ? "var(--accent)" : "var(--quiet)"};font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer"> ${on ? "알림 ON" : "알림"} </button>`:"";const detailGpx =r.gpx?`<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--card);border:1px solid color-mix(in srgb,var(--blue) 35%,var(--line))"><div style="display:flex;align-items:center;gap:5px;font-weight:800;color:var(--blue);font-size:11px;margin-bottom:3px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 코스 파일(GPX) · 공지 주소 </div>${/^https?:\/\//i.test(String(r.gpx))?`<a class="btn accent" style="margin-top:5px;min-height:32px" href="${escapeAttr(r.gpx)}" target="_blank" rel="noopener noreferrer">코스 파일 · 주소 새 탭에서 열기 ↗</a>`:""}<div class="_c9" style="margin-top:5px">${escapeHtml(r.gpx)}</div></div>`:"";const detailUrl =(r.url &&r.url !==r.gpx)?`<div style="margin-top:6px;padding:7px 9px;border-radius:8px;background:var(--card);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line))"><div style="display:flex;align-items:center;gap:5px;font-weight:800;color:var(--accent);font-size:11px;margin-bottom:3px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg> 대회 공식 안내 · 요강 </div>${/^https?:\/\//i.test(String(r.url))?`<a class="btn accent" style="margin-top:5px;min-height:32px" href="${escapeAttr(r.url)}" target="_blank" rel="noopener noreferrer">대회 공식 안내 · 요강 새 탭에서 열기 ↗</a>`:""}<div class="_c9" style="margin-top:5px">${escapeHtml(r.url)}</div></div>`:"";const detailBox =isOpen?`<div style="margin-top:8px;padding:9px 10px;border-radius:10px;background:var(--fill);border:1px solid var(--line);font-size:11.5px;line-height:1.45;color:var(--text)"><div style="font-weight:800;margin-bottom:4px">대회 요강</div><div><b>일정:</b> ${escapeHtml(r.date)} (${raceCalYear === "2027" && dDiff >= 0 ?`D-${dDiff}`: escapeHtml(raceCalYear)})</div><div><b>장소:</b> ${escapeHtml(r.loc || "-")}</div><div><b>차종:</b> ${escapeHtml(bm.label)}</div><div><b>코스/거리:</b> ${escapeHtml(r.dist || "-")}</div><div><b>접수:</b> ${escapeHtml(r.reg || "-")}</div> ${detailGpx} ${detailUrl} ${(!r.gpx && (!r.url || r.url === r.gpx)) ?`<div style="margin-top:6px;font-size:10.5px;color:var(--quiet)">별도 GPX/공지 링크가 아직 등록되지 않았어요.</div>`: ""} </div>`:"";return `<div style="padding:9px ${myRes ? "8px" : "2px"};margin:${myRes ? "4px 0" : "0"};border-radius:${myRes ? "11px" : "0"};border:${myRes ? "1.5px solid var(--accent)" : "0"};border-bottom:${myRes ? "1.5px solid var(--accent)" : "1px solid var(--line)"};background:${myRes ? "var(--accent-soft)" : "transparent"}"><div style="display:flex;align-items:center;gap:8px"><div data-race-toggle="${escapeAttr(rid)}" style="width:46px;flex-shrink:0;text-align:center;cursor:pointer"><div style="font-size:12.5px;font-weight:800;color:${myRes ? "var(--accent)" : "var(--text)"}">${mmdd}</div><div style="font-size:10px;font-weight:800;color:${myRes || raceCalYear === "2027" ? "var(--accent)" : tagCol};margin-top:2px">${myRes ?`★ ${myRes.rank}위`: dBadge}</div></div><div data-race-toggle="${escapeAttr(rid)}" style="flex:1;min-width:0;cursor:pointer"><div style="display:flex;align-items:flex-start;gap:5px;flex-wrap:wrap"><span style="font-size:10px;font-weight:800;padding:1px 6px;margin-top:1px;border-radius:999px;background:color-mix(in srgb,${tagCol} 15%,transparent);color:${tagCol};flex-shrink:0">${bm.label}</span> ${myRes ?`<span style="font-size:10px;font-weight:800;padding:1px 6px;margin-top:1px;border-radius:999px;background:var(--accent);color:#fff;flex-shrink:0">★ 참가 · ${myRes.rank}위</span>`: ""} <span style="font-size:13px;font-weight:${myRes ? "800" : "700"};color:var(--text);line-height:1.35;word-break:keep-all">${escapeHtml(r.name)}<span class="_c4">${isOpen ? "▴" : "▾"}</span></span></div><div style="font-size:11.5px;color:var(--quiet);margin-top:3px;line-height:1.3;word-break:keep-all">${escapeHtml(r.loc)} · ${escapeHtml(r.dist)} · ${escapeHtml(r.reg)}${myRes ?` · <span style="color:var(--accent);font-weight:700">${escapeHtml(myRes.time)}</span>` : ""}${r.gpx ? ` · <span style="color:var(--blue);font-weight:700">GPX</span>`: ""}</div></div> ${bellBtn} </div> ${detailBox} </div>`;}).join("");el.querySelectorAll("[data-race-alert]").forEach((btn)=>btn.addEventListener("click",(e)=>{e.stopPropagation();const id =btn.getAttribute("data-race-alert");const cur =getRaceAlerts();const idx =cur.indexOf(id);if(idx >=0)cur.splice(idx,1);else cur.push(id);saveRaceAlerts(cur);renderRaceCalendar();}));el.querySelectorAll("[data-race-toggle]").forEach((node)=>node.addEventListener("click",()=>{const id =node.getAttribute("data-race-toggle");openRaceGpx =(openRaceGpx ===id)?null:id;renderRaceCalendar();}));}
+let rrRaceIdx =0;let rrCatIdx =0;const isMyRaceRow =(name)=>{const q =(localStorage.getItem("sa:my_name")||"").trim().toLowerCase();return q?String(name ||"").toLowerCase().includes(q):false;};function getCatAgeLabel(catName){const s =String(catName ||"");const mExplicit =s.match(/\d{2}\s*[~\-–]\s*\d{2}\s*세|\d{2}\s*세\s*(?:이하|이상)/);if(mExplicit)return mExplicit[0].replace(/\s+/g,"");if(/주니어/.test(s))return "~19세";if(/중등부/.test(s))return "중학생";if(/시니어/.test(s))return "통상 ~29세";if(/베테랑/.test(s))return "통상 30대";if(/슈퍼그랜드/.test(s))return "통상 60세+";if(/그랜드마스터\s*2|그랜드\s*2/.test(s))return "통상 55~59세";if(/그랜드마스터\s*1|그랜드\s*1|그랜드/.test(s))return "통상 50~54세";if(/마스터\s*2/.test(s))return "통상 45~49세";if(/마스터\s*1/.test(s))return "통상 40~44세";if(/마스터/.test(s))return "통상 40대";return "";}
+function loadStoredRacesForResults(){let races =[];for(let i =0;i <16;i++){const v =localStorage.getItem(`sa:rr_${i}`);if(!v)continue;try{const obj =JSON.parse(v);if(obj &&Array.isArray(obj.c)){races.push({date:obj.date ||"",name:obj.name ||"대회",categories:obj.c.map((ct)=>({name:ct.n ||"전체",rows:(ct.r ||[]).map((a)=>({rank:a[0],name:a[1],club:a[2],time:a[3]})),})),});}
+}catch{}
+}
+if(!races.length){let raw =null;try{raw =JSON.parse(localStorage.getItem(KEYS.raceResults)||"null");}catch{}
+races =raw &&Array.isArray(raw.races)?raw.races:[];}
+return races;}
+function getMyRaceResultsMap(){const map =new Map();loadStoredRacesForResults().forEach((rc)=>{if(!rc.date)return;for(const ct of(rc.categories ||[])){const row =(ct.rows ||[]).find((x)=>isMyRaceRow(x.name));if(row){map.set(rc.date,{rank:row.rank,time:row.time ||"",cat:ct.name ||"",raceName:rc.name ||""});break;}
+}
+});return map;}
+function renderRaceResults(){const card =$("#raceResultsCard");if(!card)return;const races =loadStoredRacesForResults();if(!races.length){card.style.display ="none";return;}
+card.style.display ="";if(rrRaceIdx >=races.length)rrRaceIdx =0;const findMyInRace =(rc)=>{const cs =rc.categories ||[];for(let ci =0;ci <cs.length;ci++){const mr =(cs[ci].rows ||[]).find((x)=>isMyRaceRow(x.name));if(mr)return{catIdx:ci,catName:cs[ci].name ||"",row:mr};}
+return null;};const raceSel =$("#rrRaceSelect");if(raceSel){raceSel.innerHTML =races.map((rc,i)=>{const mr =findMyInRace(rc);const star =mr?`★ ${mr.row.rank}위 · `:"";return `<option value="${i}" ${i === rrRaceIdx ? "selected" : ""}>${star}${escapeHtml(rc.date ?`${rc.date.slice(5)}· `: "")}${escapeHtml(rc.name || "대회")}</option>`;}).join("");}
+const race =races[rrRaceIdx];const cats =Array.isArray(race.categories)?race.categories:[];if(rrCatIdx >=cats.length)rrCatIdx =0;const catSel =$("#rrCatSelect");if(catSel){catSel.innerHTML =cats.map((ct,i)=>{const hasMe =(ct.rows ||[]).find((x)=>isMyRaceRow(x.name));const age =getCatAgeLabel(ct.name);const ageTxt =age &&!String(ct.name ||"").includes(age.replace("통상 ",""))?` · ${age}`:"";const prefix =hasMe?`★ ${hasMe.rank}위 · `:"";return `<option value="${i}" ${i === rrCatIdx ? "selected" : ""}>${prefix}${escapeHtml(ct.name || "전체")}${ageTxt} (${(ct.rows || []).length}명)</option>`;}).join("");}
+const cat =cats[rrCatIdx];const rows =cat &&Array.isArray(cat.rows)?cat.rows:[];const myInRace =findMyInRace(race);const catAge =cat?getCatAgeLabel(cat.name):"";$("#raceResultsSub").textContent =`${races.length}개 대회 · 전원 ${rows.length}명${catAge ? ` · ${catAge}` : ""}`;const myBanner =myInRace?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:8px;border-radius:10px;border:1.5px solid var(--accent);background:var(--accent-soft);font-size:12px"><div style="min-width:0"><div style="font-weight:800;color:var(--accent)">★ 내가 참가한 대회 · ${myInRace.row.rank}위 (${escapeHtml(myInRace.row.time || "-")})</div><div style="font-size:11px;color:var(--text);margin-top:1px">${escapeHtml(myInRace.catName)}${getCatAgeLabel(myInRace.catName) ?` · ${getCatAgeLabel(myInRace.catName)}`: ""}</div></div> ${rrCatIdx !== myInRace.catIdx ?`<button type="button" id="rrJumpMyCat" style="flex-shrink:0;padding:4px 9px;border-radius:999px;border:0;background:var(--accent);color:#fff;font-size:11px;font-weight:800;cursor:pointer">내 부문</button>`: ""} </div>`:"";if(!rows.length){$("#raceResultsList").innerHTML =`${myBanner}<div style="padding:10px 0;text-align:center;font-size:12.5px;color:var(--quiet)">기록 데이터가 없어요.</div>`;}else{$("#raceResultsList").innerHTML =myBanner +rows.map((row)=>{const isMe =isMyRaceRow(row.name);return `<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;margin-bottom:5px;border-radius:10px;border:1px solid ${isMe ? "var(--accent)" : "var(--line)"};background:${isMe ? "var(--accent-soft)" : "transparent"}"><span style="width:24px;flex-shrink:0;text-align:center;font-size:13px;font-weight:800;color:${Number(row.rank) <= 3 ? "var(--accent)" : "var(--quiet)"}">${row.rank ?? "-"}</span><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:${isMe ? "800" : "700"};color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(row.name || "-")}${isMe ? " ★ (나)" : ""}</div> ${row.club ?`<div style="font-size:11px;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(row.club)}</div>`: ""} </div><span style="font-size:12.5px;font-weight:800;color:${isMe ? "var(--accent)" : "var(--text)"};flex-shrink:0;white-space:nowrap;font-variant-numeric:tabular-nums">${escapeHtml(row.time || "-")}</span></div>`;}).join("");}
+const jumpBtn =$("#rrJumpMyCat");if(jumpBtn &&myInRace){jumpBtn.addEventListener("click",()=>{rrCatIdx =myInRace.catIdx;renderRaceResults();});}
+}
+function renderAll(){renderInbodyCoach();renderTrainingPlan();renderRaceCalendar();renderRaceResults();const mode =getMode();const badge =$("#dataBadge");if(mode ==="sample"){badge.textContent ="예시 데이터";badge.className ="badge";}else{badge.textContent ="내 데이터";badge.className ="badge real";}
+const allRides =loadRides();const rides =filterRides(allRides);const periodLabels ={all:"전체 기간 누적","365d":"최근 1년 누적","30d":"월간 누적","7d":"주간 누적",mtb:"MTB 누적",road:"라이딩 누적",indoor:"로라·실내 누적",other:"E-Bike 누적",run:"러닝 누적"};$("#heroPeriodLabel").textContent =periodLabels[activeFilter]||"기간 누적";const totalDist =rides.reduce((s,r)=>s +(r.distKm ||0),0);const totalElev =rides.reduce((s,r)=>s +(r.elevM ||0),0);const totalMin =rides.reduce((s,r)=>s +(r.movingMin ||0),0);const avgSpeed =totalMin >0?totalDist /(totalMin / 60):0;$("#heroCount").textContent =`${rides.length}회`;$("#heroDist").textContent =fmtNum(totalDist,1);$("#heroElev").textContent =`${fmtNum(totalElev)} m`;$("#heroTime").textContent =fmtTime(totalMin);$("#heroSpeed").textContent =`${fmtNum(avgSpeed, 1)} km/h`;const _vi=getVo2Info();if($("#heroVo2"))$("#heroVo2").textContent=`${_vi.val}`;if($("#heroWkg"))$("#heroWkg").textContent=`${_vi.wkg.toFixed(2)}`;renderWeeklyChart(rides);renderPowerChart(rides);renderEfficiencyChart(rides);renderVo2Chart(rides);renderPowerCurve(rides);renderMetabolism();renderLoadGuide(allRides);renderZones(rides);renderSegSearch();renderBodyMetrics();applyPrefsUI();renderTypes(rides);renderRideList(rides);renderRankings(allRides);$("#storageNote").textContent =mode ==="sample"
+?"지금은 화면 확인용 예시 데이터예요. CSV나 GPX 파일을 올리면 내 데이터로 전환돼요."
+:`총 ${allRides.length}건이 기기에 저장되어 있어요.`;}
+function openDetail(id){const r =loadRides().find((x)=>x.id ===id);if(!r)return;detailRideId =id;const{weight,ftp}=loadSettings();const speed =r.movingMin >0?r.distKm /(r.movingMin / 60):0;const wkg =r.avgW >0 &&weight >0?r.avgW / weight:0;const iff =r.avgW >0 &&ftp >0?r.avgW / ftp:0;const tss =iff >0 &&r.movingMin >0?Math.round(((r.movingMin *60)*r.avgW *iff)/(ftp *3600)*100):0;$("#detailTitle").textContent =r.name ||"라이딩 상세";$("#detailMeta").textContent =`${r.date || ""} · ${r.stravaType || typeLabel(r.type)}${r.source === "gpx" ? " · GPX" : ""}`;const npVal =r.npW ||0;const pForCalc =npVal >0?npVal:r.avgW;const iff2 =pForCalc >0 &&ftp >0?pForCalc / ftp:0;const tss2 =iff2 >0 &&r.movingMin >0?Math.round(((r.movingMin *60)*pForCalc *iff2)/(ftp *3600)*100):0;const avgGrade =r.distKm >0?(r.elevM /(r.distKm *1000))*100:0;const vam =r.movingMin >0?r.elevM /(r.movingMin / 60):0;const estLoad =tss2 >0?tss2:Math.round((r.movingMin ||0)*0.55);const hasDetail =r.avgW >0 ||r.avgHr >0 ||npVal >0 ||r.maxW >0;const tiles =[
+`<div class="metric-tile"><div class="k">거리</div><div class="v">${fmtNum(r.distKm, 2)}<span>km</span></div></div>`,`<div class="metric-tile"><div class="k">획득고도</div><div class="v">${fmtNum(r.elevM)}<span>m</span></div></div>`,`<div class="metric-tile"><div class="k">이동 시간</div><div class="v">${fmtTime(r.movingMin)}</div></div>`,`<div class="metric-tile"><div class="k">평균 속도</div><div class="v">${fmtNum(speed, 1)}<span>km/h</span></div></div>`,`<div class="metric-tile"><div class="k">평균 경사도</div><div class="v">${avgGrade.toFixed(1)}<span>%</span></div></div>`,`<div class="metric-tile"><div class="k">VAM (상승/시)</div><div class="v">${fmtNum(Math.round(vam))}<span>m/h</span></div></div>`,];if(r.avgW >0)tiles.push(`<div class="metric-tile"><div class="k">평균 파워</div><div class="v">${Math.round(r.avgW)}<span>W</span></div></div>`);if(wkg >0)tiles.push(`<div class="metric-tile"><div class="k">W/kg</div><div class="v">${wkg.toFixed(2)}<span>W/kg</span></div></div>`);if(npVal >0)tiles.push(`<div class="metric-tile"><div class="k">가중파워(NP)</div><div class="v">${Math.round(npVal)}<span>W</span></div></div>`);if(r.maxW >0)tiles.push(`<div class="metric-tile"><div class="k">최대 파워</div><div class="v">${Math.round(r.maxW)}<span>W</span></div></div>`);if(r.avgHr >0)tiles.push(`<div class="metric-tile"><div class="k">평균 심박</div><div class="v">${Math.round(r.avgHr)}<span>bpm</span></div></div>`);if(r.maxHr >0)tiles.push(`<div class="metric-tile"><div class="k">최대 심박</div><div class="v">${Math.round(r.maxHr)}<span>bpm</span></div></div>`);if(r.avgW >0 &&r.avgHr >0)tiles.push(`<div class="metric-tile"><div class="k">효율 (W/bpm)</div><div class="v">${(r.avgW / r.avgHr).toFixed(2)}<span>W/bpm</span></div></div>`);if(tss2 >0){tiles.push(`<div class="metric-tile"><div class="k">추정 TSS</div><div class="v">${tss2}<span>(IF ${iff2.toFixed(2)})</span></div></div>`);}else if(estLoad >0){tiles.push(`<div class="metric-tile"><div class="k">추정 Load</div><div class="v">${estLoad}<span>시간 기준</span></div></div>`);}
+const hours =Math.max(0,(r.movingMin ||0)/ 60);const hasPow =r.avgW >0;const totalKcal =hasPow
+?Math.round((r.avgW *(r.movingMin *60))/ 1000)
+:Math.round(hours *450);let fatG =0,carbG =0,fatPct =50,carbPct =50;let metaObj =null;try{metaObj =JSON.parse(localStorage.getItem(KEYS.metabolism)||"null");}catch{}
+const wRef =hasPow?r.avgW:Math.round(ftp *0.58);if(metaObj &&Array.isArray(metaObj.series)&&metaObj.series.length >=2){const s =metaObj.series.slice().sort((a,b)=>a.w -b.w);let fatR =s[0].fat ||0,carbR =s[0].carb ||0;if(wRef >=s[s.length -1].w){fatR =s[s.length -1].fat ||0;carbR =s[s.length -1].carb ||0;}else if(wRef >s[0].w){for(let i =0;i <s.length -1;i++){if(wRef >=s[i].w &&wRef <=s[i +1].w){const t =(wRef -s[i].w)/ Math.max(1e-6,s[i +1].w -s[i].w);fatR =(s[i].fat ||0)*(1 -t)+(s[i +1].fat ||0)*t;carbR =(s[i].carb ||0)*(1 -t)+(s[i +1].carb ||0)*t;break;}
+}
+}
+const fk =Math.max(0,fatR *9),ck =Math.max(0,carbR *4);const sumK =fk +ck;if(sumK >0){fatPct =Math.round((fk / sumK)*100);carbPct =100 -fatPct;}
+fatG =Math.round((totalKcal *(fatPct / 100))/ 9);carbG =Math.round((totalKcal *(carbPct / 100))/ 4);}else{const rel =ftp >0?wRef / ftp:0.65;fatPct =Math.max(8,Math.min(72,Math.round(72 -Math.max(0,rel -0.4)*115)));carbPct =100 -fatPct;fatG =Math.round((totalKcal *(fatPct / 100))/ 9);carbG =Math.round((totalKcal *(carbPct / 100))/ 4);}
+const energyBlock =totalKcal >0?`<div class="_c2"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span class="_c1">에너지 대사 ${hasPow ? "" : "(시간 추정)"}</span><span style="font-size:15px;font-weight:800;color:var(--accent)">${fmtNum(totalKcal)} kcal</span></div><div style="display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--line)"><div style="width:${fatPct}%;background:var(--green)"></div><div style="width:${carbPct}%;background:var(--accent)"></div></div><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-top:7px"><span style="color:var(--green)">지방 ${fatG}g (${fatPct}%)</span><span style="color:var(--accent)">탄수화물 ${carbG}g (${carbPct}%)</span></div></div>`:"";const lthrR =parseFloat(localStorage.getItem(KEYS.lthr));const lthr =Number.isFinite(lthrR)&&lthrR >=100?Math.round(lthrR):165;const pZoneOf =(w)=>{if(!w ||w <=0 ||!ftp)return null;const pct =w / ftp;if(pct <=0.55)return{z:"Z1",n:"회복",c:"var(--quiet)"};if(pct <=0.75)return{z:"Z2",n:"지구력",c:"var(--blue)"};if(pct <=0.90)return{z:"Z3",n:"템포",c:"var(--green)"};if(pct <=1.05)return{z:"Z4",n:"역치",c:"var(--amber)"};if(pct <=1.20)return{z:"Z5",n:"VO₂max",c:"var(--accent)"};if(pct <=1.50)return{z:"Z6",n:"무산소",c:"#e11d48"};return{z:"Z7",n:"신경근",c:"#9333ea"};};const hZoneOf =(hr)=>{if(!hr ||hr <=0 ||!lthr)return null;const pct =hr / lthr;if(pct <=0.81)return{z:"Z1",n:"회복",c:"var(--quiet)"};if(pct <=0.89)return{z:"Z2",n:"유산소",c:"var(--blue)"};if(pct <=0.93)return{z:"Z3",n:"템포",c:"var(--green)"};if(pct <=0.99)return{z:"Z4",n:"역치",c:"var(--amber)"};return{z:"Z5",n:"최대",c:"var(--accent)"};};const pzAvg =pZoneOf(r.avgW),pzNp =pZoneOf(npVal),pzMax =pZoneOf(r.maxW);const hzAvg =hZoneOf(r.avgHr),hzMax =hZoneOf(r.maxHr);const pill =(lbl,val,zObj)=>zObj?`<span style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,${zObj.c} 15%,transparent);color:${zObj.c};border:1px solid color-mix(in srgb,${zObj.c} 32%,var(--line))"> ${lbl} ${val} · ${zObj.z} ${zObj.n} </span>`:"";const zoneBlock =(pzAvg ||hzAvg)?`<div class="_c2"><div style="font-size:12.5px;font-weight:800;color:var(--text);margin-bottom:8px">파워존 · 심박존 위치</div><div style="display:flex;flex-wrap:wrap;gap:6px"> ${pill("평균",`${Math.round(r.avgW)}W`, pzAvg)}
+${pill("NP", `${Math.round(npVal)}W`, pzNp)}
+${pill("최대", `${Math.round(r.maxW)}W`, pzMax)}
+${pill("평균", `${Math.round(r.avgHr)}bpm`, hzAvg)}
+${pill("최대", `${Math.round(r.maxHr)}bpm`, hzMax)} </div><div style="font-size:11px;color:var(--quiet);margin-top:7px">요약 데이터는 초단위 스트림이 없어 평균·NP·최대값의 해당 존(FTP ${Math.round(ftp)}W / LTHR ${lthr}bpm)으로 보여 드려요.</div></div>`:"";const peakBlock =(r.peaks &&typeof r.peaks ==="object" &&Object.keys(r.peaks).length)?(()=>{const order =[["5s","5초"],["15s","15초"],["30s","30초"],["1m","1분"],["5m","5분"],["20m","20분"]];const cells =order.filter(([k])=>r.peaks[k]>0);if(!cells.length)return "";return `<div class="_c2"><div class="_c7"><span class="_c1">시간별 피크 파워 (실측)</span><span style="font-size:11px;color:var(--quiet)">스트림 기반</span></div><div style="display:grid;grid-template-columns:repeat(${Math.min(5, cells.length)},minmax(0,1fr));gap:5px;text-align:center"> ${cells.map(([k, lbl]) =>`
+<div style="padding:7px 2px;border-radius:9px;border:1px solid var(--line)">
+<div style="font-size:10.5px;font-weight:700;color:var(--quiet)">${lbl}</div>
+<div style="font-size:12.5px;font-weight:800;color:var(--accent);margin-top:2px">${Math.round(r.peaks[k])}W</div>
+</div>
+`).join("")} </div></div>`;})():"";$("#detailMetrics").innerHTML =tiles.join("")+energyBlock +zoneBlock +peakBlock +(hasDetail?"":`<div style="grid-column:1 / -1;padding:10px 12px;border-radius:10px;border:1px solid var(--line);font-size:12px;line-height:1.45;color:var(--quiet)"> 이 활동은 아직 요약 표(거리·고도·시간)만 수집돼 파워·심박이 비어 있어요. <strong>불러오기</strong> 탭에 스트라바 <code>activities.csv</code>를 올리시면 전체 기록이 한 번에 채워져요! </div>`);const linkWrap =$("#detailLinkWrap");const activityUrl =getActivityUrl(r);if(activityUrl){linkWrap.style.display ="block";$("#detailLinkUrl").textContent =activityUrl;const openLink =$("#detailOpenLink");if(openLink)openLink.href =activityUrl;}else{linkWrap.style.display ="none";$("#detailLinkUrl").textContent ="";const openLink =$("#detailOpenLink");if(openLink)openLink.removeAttribute("href");}
+const profWrap =$("#detailProfileWrap");if(Array.isArray(r.profile)&&r.profile.length >=2){profWrap.style.display ="block";const eles =r.profile.map((p)=>p.e);const minE =Math.min(...eles),maxE =Math.max(...eles);const maxD =r.profile[r.profile.length -1].d ||1;const W =320,H =132,px =10,pt =14,pb =22;const iw =W -px *2,ih =H -pt -pb;const pts =r.profile.map((p)=>{const x =px +(p.d / maxD)*iw;const y =pt +(1 -(p.e -minE)/ Math.max(1,maxE -minE))*ih;return `${x.toFixed(1)},${y.toFixed(1)}`;});const area =`${px},${H - pb} ` +pts.join(" ")+` ${W - px},${H - pb}`;$("#detailGrade").textContent =`${Math.round(minE)}m ~ ${Math.round(maxE)}m`;$("#detailProfile").innerHTML =`<svg class="chart-svg" viewBox="0 0 ${W} ${H}" aria-label="고도 프로파일"><polygon points="${area}" fill="var(--accent-soft)"/><polyline points="${pts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/><text x="${px}" y="${H - 5}" font-size="10" fill="var(--quiet)">0 km</text><text x="${W - px}" y="${H - 5}" text-anchor="end" font-size="10" fill="var(--quiet)">${fmtNum(maxD, 1)} km</text></svg>`;}else{profWrap.style.display ="none";}
+$("#detailOverlay").classList.add("open");}
+function closeDetail(){$("#detailOverlay").classList.remove("open");detailRideId =null;}
+function askConfirm(title,text,onOk){$("#confirmTitle").textContent =title;$("#confirmText").textContent =text;confirmCallback =onOk;$("#confirmOverlay").classList.add("open");}
+function closeConfirm(){$("#confirmOverlay").classList.remove("open");confirmCallback =null;}
+function getActivityUrl(r){if(!r)return "";if(r.url &&/^https?:\/\//i.test(String(r.url)))return String(r.url);const m =String(r.id ||"").match(/^(?:csv_|strava_)(\d+)$/);return m ?"https://www.strava.com/activities/" + m[1]:"";}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function escapeAttr(s) { return escapeHtml(s); }
+function parseCsvRows(text) {
+const rows = [];
+let row = [], field = "", inQ = false;
+for (let i = 0; i < text.length; i++) {
+const ch = text[i];
+if (inQ) {
+if (ch === '"') {
+if (text[i + 1] === '"') { field += '"'; i++; }
+else inQ = false;
+} else field += ch;
+} else {
+if (ch === '"') inQ = true;
+else if (ch === ',') { row.push(field); field = ""; }
+else if (ch === '\n' || ch === '\r') {
+if (ch === '\r' && text[i + 1] === '\n') i++;
+row.push(field); field = "";
+if (row.some((c) => c !== "")) rows.push(row);
+row = [];
+} else field += ch;
+}
+}
+if (field !== "" || row.length) {
+row.push(field);
+if (row.some((c) => c !== "")) rows.push(row);
+}
+return rows;
+}
+function normalizeType(raw) {
+const s = String(raw || "").toLowerCase();
+if (s.includes("virtual") || s.includes("indoor") || s.includes("실내") || s.includes("트레이너")) return "indoor";
+if (s.includes("mountain") || s.includes("mtb") || s.includes("gravel") || s.includes("산악")) return "mtb";
+if (s.includes("run") || s.includes("달리기") || s.includes("러닝")) return "run";
+if (s.includes("ride") || s.includes("bike") || s.includes("라이딩") || s.includes("자전거")) return "road";
+return "mtb";
+}
+function parseStravaDate(raw) {
+const s = String(raw || "").trim();
+const iso = s.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+const d = new Date(s);
+if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+return new Date().toISOString().slice(0, 10);
+}
+function parseCsvActivities(text) {
+const rows = parseCsvRows(text.replace(/^\uFEFF/, ""));
+if (rows.length < 2) return [];
+const header = rows[0].map((h) => h.trim().toLowerCase());
+const idx = (...names) => {
+for (const n of names) {
+const i = header.findIndex((h) => h === n || h.includes(n));
+if (i >= 0) return i;
+}
+return -1;
+};
+const iId = idx("activity id", "활동 id");
+const iDate = idx("activity date", "활동 날짜");
+const iName = idx("activity name", "활동 이름");
+const iType = idx("activity type", "활동 유형");
+const iDist = idx("distance", "거리");
+const iMove = idx("moving time", "이동 시간");
+const iElev = idx("elevation gain", "고도 상승", "획득 고도");
+const iHr = idx("average heart rate", "평균 심박수");
+const iMaxHr = idx("max heart rate", "최대 심박수");
+const iW = idx("average watts", "weighted average power", "평균 와트");
+const num = (v) => {
+const n = parseFloat(String(v || "").replace(/,/g, ""));
+return Number.isFinite(n) ? n : 0;
+};
+const out = [];
+for (let r = 1; r < rows.length; r++) {
+const row = rows[r];
+const name = iName >= 0 ? row[iName] : "라이딩";
+const date = iDate >= 0 ? parseStravaDate(row[iDate]) : new Date().toISOString().slice(0, 10);
+const rawDist = iDist >= 0 ? num(row[iDist]) : 0;
+const distKm = rawDist > 400 ? rawDist / 1000 : rawDist;
+const rawMove = iMove >= 0 ? num(row[iMove]) : 0;
+const movingMin = rawMove > 100 ? rawMove / 60 : rawMove;
+const elevM = iElev >= 0 ? num(row[iElev]) : 0;
+if (distKm <= 0 && movingMin <= 0) continue;
+const id = iId >= 0 && row[iId] ? `csv_${row[iId]}` : `csv_${date}_${r}_${Math.round(distKm * 10)}`;
+out.push({
+id,
+date,
+name: name || "라이딩",
+type: normalizeType(iType >= 0 ? row[iType] : name),
+distKm: Math.round(distKm * 100) / 100,
+movingMin: Math.round(movingMin * 10) / 10,
+elevM: Math.round(elevM),
+avgHr: iHr >= 0 ? Math.round(num(row[iHr])) : 0,
+maxHr: iMaxHr >= 0 ? Math.round(num(row[iMaxHr])) : 0,
+avgW: iW >= 0 ? Math.round(num(row[iW])) : 0,
+source: "csv",
+});
+}
+return out;
+}
+function haversineKm(lat1, lon1, lat2, lon2) {
+const R = 6371;
+const toRad = (d) => (d * Math.PI) / 180;
+const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function parseGpxActivity(text, filename) {
+const doc = new DOMParser().parseFromString(text, "application/xml");
+const trkpts = Array.from(doc.getElementsByTagName("trkpt"));
+if (!trkpts.length) return null;
+const nameEl = doc.getElementsByTagName("name")[0];
+const name = (nameEl?.textContent || filename.replace(/\.gpx$/i, "") || "GPX 라이딩").trim();
+const typeEl = doc.getElementsByTagName("type")[0];
+let distKm = 0, elevM = 0, firstT = null, lastT = null;
+let hrSum = 0, hrCnt = 0, hrMax = 0, wSum = 0, wCnt = 0;
+let prevLat = null, prevLon = null, prevEle = null;
+const rawProfile = [];
+for (const pt of trkpts) {
+const lat = parseFloat(pt.getAttribute("lat"));
+const lon = parseFloat(pt.getAttribute("lon"));
+if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+if (prevLat !== null) distKm += haversineKm(prevLat, prevLon, lat, lon);
+prevLat = lat; prevLon = lon;
+const eleEl = pt.getElementsByTagName("ele")[0];
+const ele = eleEl ? parseFloat(eleEl.textContent) : NaN;
+if (Number.isFinite(ele)) {
+if (prevEle !== null && ele - prevEle > 0.3) elevM += (ele - prevEle);
+prevEle = ele;
+rawProfile.push({ d: distKm, e: ele });
+}
+const timeEl = pt.getElementsByTagName("time")[0];
+if (timeEl) {
+const ms = Date.parse(timeEl.textContent);
+if (Number.isFinite(ms)) {
+if (firstT === null) firstT = ms;
+lastT = ms;
+}
+}
+const hrEl = pt.getElementsByTagNameNS("*", "hr")[0];
+if (hrEl) {
+const v = parseFloat(hrEl.textContent);
+if (Number.isFinite(v) && v > 30) { hrSum += v; hrCnt++; if (v > hrMax) hrMax = v; }
+}
+const wEl = pt.getElementsByTagNameNS("*", "power")[0];
+if (wEl) {
+const v = parseFloat(wEl.textContent);
+if (Number.isFinite(v) && v > 0) { wSum += v; wCnt++; }
+}
+}
+const step = Math.max(1, Math.floor(rawProfile.length / 60));
+const profile = rawProfile.filter((_, i) => i % step === 0 || i === rawProfile.length - 1);
+const movingMin = firstT !== null && lastT !== null && lastT > firstT ? (lastT - firstT) / 60000 : 0;
+const date = firstT !== null ? new Date(firstT).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+return {
+id: `gpx_${date}_${Math.round(distKm * 100)}_${name.slice(0, 10).replace(/\s+/g, "_")}`,
+date,
+name,
+type: normalizeType(typeEl?.textContent || name),
+distKm: Math.round(distKm * 100) / 100,
+movingMin: Math.round(movingMin * 10) / 10,
+elevM: Math.round(elevM),
+avgHr: hrCnt ? Math.round(hrSum / hrCnt) : 0,
+maxHr: Math.round(hrMax),
+avgW: wCnt ? Math.round(wSum / wCnt) : 0,
+profile,
+source: "gpx",
+};
+}
+async function handleFiles(fileList) {
+const files = Array.from(fileList || []);
+if (!files.length) return;
+const parsed = [];
+for (const f of files) {
+try {
+const text = await f.text();
+if (f.name.toLowerCase().endsWith(".csv")) {
+parsed.push(...parseCsvActivities(text));
+} else if (f.name.toLowerCase().endsWith(".gpx")) {
+const item = parseGpxActivity(text, f.name);
+if (item) parsed.push(item);
+}
+} catch (e) {
+console.error(e);
+}
+}
+if (!parsed.length) {
+toast("인식할 수 있는 CSV·GPX 기록이 없어요.");
+return;
+}
+const replace = getMode() === "sample";
+saveCustomRides(parsed, replace);
+toast(`${parsed.length}건 불러와서 분석했어요!`);
+switchTab("overview");
+renderAll();
+}
+function estimateSegTime(seg) {
+const { weight, ftp } = loadSettings();
+const riderKg = Math.max(35, Number(weight) || 70);
+const baseFtp = Math.max(100, Number(ftp) || 240);
+let potMap = null;
+try { potMap = JSON.parse(localStorage.getItem(KEYS.pdcPot || "sa:pdc_pot") || "null"); } catch {}
+const isMtb = /임도|MTB/.test(`${seg.name} ${seg.ridesRef || ""}`);
+const presetKey = isMtb ? "mtb-gravel" : "road";
+const bikeKg = isMtb ? 10.5 : 7.8;
+const distM = Math.max(100, Number(seg.distKm || 1) * 1000);
+const elevM = Math.max(0, Number(seg.elevM || 0));
+const grade = elevM / distM;
+const pickWattsForSec = (sec) => {
+if (potMap) {
+const pts = [["5m", 300], ["10m", 600], ["20m", 1200], ["30m", 1800], ["60m", 3600]]
+.filter(([k]) => Number(potMap[k]) > 0)
+.map(([k, t]) => [t, Number(potMap[k])]);
+if (pts.length) {
+if (sec <= pts[0][0]) return pts[0][1];
+for (let i = 1; i < pts.length; i++) {
+if (sec <= pts[i][0]) {
+const [t0, w0] = pts[i - 1], [t1, w1] = pts[i];
+return Math.round(w0 + ((sec - t0) / (t1 - t0)) * (w1 - w0));
+}
+}
+return pts[pts.length - 1][1];
+}
+}
+if (sec <= 360) return Math.round(baseFtp * 1.12);
+if (sec <= 900) return Math.round(baseFtp * 1.02);
+if (sec <= 1800) return Math.round(baseFtp * 0.96);
+return Math.round(baseFtp * 0.88);
+};
+let watts = Math.round(baseFtp * 0.95);
+let sec = distM / Math.max(0.1, solveClimbSpeed(watts, riderKg, bikeKg, grade, presetKey));
+for (let k = 0; k < 2; k++) {
+watts = pickWattsForSec(sec);
+sec = distM / Math.max(0.1, solveClimbSpeed(watts, riderKg, bikeKg, grade, presetKey));
+}
+return { sec, watts, isMtb };
+}
+function renderRankings(allRides) {
+const segs = rankRegion === "전국"
+? POPULAR_SEGMENTS
+: POPULAR_SEGMENTS.filter((s) => s.region === rankRegion);
+$("#segRegionSub").textContent = `${rankRegion} ${segs.length}곳 · 추정파워 예상시간`;
+$("#segList").innerHTML = segs.length
+? segs.map((s, idx) => {
+const mine = localStorage.getItem(KEYS.segPrefix + s.id) || "";
+const est = estimateSegTime(s);
+return `
+<button class="seg-item" type="button" data-seg-id="${escapeAttr(s.id)}">
+<div class="rank-num ${idx <3?`top${idx + 1}`:""}">${idx + 1}</div>
+<div class="rank-info">
+<div class="seg-title">${escapeHtml(s.name)}</div>
+<div class="seg-sub">${escapeHtml(s.region)} · ${s.distKm}km · +${s.elevM}m · 평균 ${s.gradePct}% · ${escapeHtml(s.ridesRef)}</div>
+<div class="seg-sub" style="color:var(--blue);font-weight:700;margin-top:1px">추정 ${est.watts}W 예상 ${fmtDurSec(est.sec)} (${est.isMtb ? "MTB" : "로드"} 기준)</div>
+</div>
+<div class="seg-time">참고 ${escapeHtml(s.refTime)}<span class="mine">${mine ? `내 기록 ${escapeHtml(mine)}` : "기록 입력"}</span></div>
+</button>
+`;
+}).join("")
+: `<div class="empty">이 지역 구간 데이터가 준비되지 않았어요.</div>`;
+$$(".seg-item").forEach((btn) => {
+btn.addEventListener("click", () => openSegModal(btn.dataset.segId));
+});
+}
+function openSegModal(segId) {
+const seg = POPULAR_SEGMENTS.find((s) => s.id === segId);
+if (!seg) return;
+editingSegId = segId;
+$("#segModalTitle").textContent = seg.name;
+$("#segModalMeta").textContent = `${seg.region} · ${seg.distKm}km · +${seg.elevM}m · 평균 ${seg.gradePct}% (참고 ${seg.refTime})`;
+$("#segTimeInput").value = localStorage.getItem(KEYS.segPrefix + segId) || "";
+$("#segOverlay").classList.add("open");
+}
+function closeSegModal() {
+$("#segOverlay").classList.remove("open");
+editingSegId = null;
+}
+function switchTab(name) {
+$$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+$$(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${name}`));
+window.scrollTo({ top: 0, behavior: "instant" });
+}
+$$(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
+$$("#zoneTabSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+zoneTab = b.dataset.ztab;
+$$("#zoneTabSeg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+renderZones(filterRides(loadRides()));
+}));
+$("#lthrInput")?.addEventListener("change", (e) => {
+const v = parseFloat(e.target.value);
+if (Number.isFinite(v) && v >= 100 && v <= 220) {
+localStorage.setItem(KEYS.lthr, String(Math.round(v)));
+renderZones(filterRides(loadRides()));
+toast(`LTHR ${Math.round(v)} bpm 기준으로 다시 계산했어요.`);
+}
+});
+$("#hrmaxInput")?.addEventListener("change", (e) => {
+const v = parseFloat(e.target.value);
+if (Number.isFinite(v) && v >= 120 && v <= 240) {
+localStorage.setItem(KEYS.hrmax, String(Math.round(v)));
+renderZones(filterRides(loadRides()));
+toast(`HRmax ${Math.round(v)} bpm 저장했어요.`);
+}
+});
+
+$$("#pdcUnitSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+pdcUnit = b.dataset.pdcunit;
+$$("#pdcUnitSeg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+renderPowerCurve(filterRides(loadRides()));
+}));
+$("#pdcEditBtn").addEventListener("click", openPdcModal);
+$("#pdcClose").addEventListener("click", closePdcModal);
+$("#pdcCancelBtn").addEventListener("click", closePdcModal);
+$("#pdcOverlay").addEventListener("click", (e) => { if (e.target.id === "pdcOverlay") closePdcModal(); });
+$("#pdcSaveBtn").addEventListener("click", () => {
+const next = {};
+PDC_DURATIONS.forEach((d) => {
+const v = parseFloat($("#pdc-in-" + d.key)?.value);
+if (Number.isFinite(v) && v > 0) next[d.key] = Math.round(v);
+});
+localStorage.setItem(KEYS.pdc, JSON.stringify(next));
+closePdcModal();
+renderPowerCurve(filterRides(loadRides()));
+toast("시간별 최대 파워를 저장했어요!");
+});
+$("#pdcResetBtn").addEventListener("click", () => {
+localStorage.removeItem(KEYS.pdc);
+renderPowerCurve(filterRides(loadRides()));
+toast("직접 입력값을 초기화했어요.");
+});
+$$("#distUnitSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+distUnit = b.dataset.distunit;
+$$("#distUnitSeg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+renderWeeklyChart(filterRides(loadRides()));
+}));
+$$("#pwrUnitSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+pwrUnit = b.dataset.pwrunit;
+$$("#pwrUnitSeg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+renderPowerChart(filterRides(loadRides()));
+}));
+$$("#efUnitSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+efUnit = b.dataset.efunit;
+$$("#efUnitSeg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+renderEfficiencyChart(filterRides(loadRides()));
+}));
+$$("#rankRegionChips .chip").forEach((c) => c.addEventListener("click", () => {
+rankRegion = c.dataset.rregion;
+$$("#rankRegionChips .chip").forEach((x) => x.classList.toggle("active", x === c));
+renderRankings(loadRides());
+}));
+$("#segClose").addEventListener("click", closeSegModal);
+$("#segOverlay").addEventListener("click", (e) => { if (e.target.id === "segOverlay") closeSegModal(); });
+$("#segSaveBtn").addEventListener("click", () => {
+if (!editingSegId) return;
+const val = ($("#segTimeInput").value || "").trim();
+if (!val) { toast("기록을 입력해 주세요.(예:24:15)"); return; }
+localStorage.setItem(KEYS.segPrefix + editingSegId, val);
+closeSegModal();
+renderRankings(loadRides());
+toast("내 구간 기록을 저장했어요!");
+});
+$("#segClearBtn").addEventListener("click", () => {
+if (!editingSegId) return;
+localStorage.removeItem(KEYS.segPrefix + editingSegId);
+closeSegModal();
+renderRankings(loadRides());
+toast("구간 기록을 삭제했어요.");
+});
+$$("nav.chips:not(#rankRegionChips):not(#raceTypeChips) .chip").forEach((c) => {
+c.addEventListener("click", () => {
+activeFilter = c.dataset.filter;
+$$("nav.chips:not(#rankRegionChips):not(#raceTypeChips) .chip").forEach((x) => x.classList.toggle("active", x === c));
+renderAll();
+});
+});
+$("#searchInput").addEventListener("input", () => renderRideList(filterRides(loadRides())));
+$("#segSearchInput")?.addEventListener("input", renderSegSearch);
+$("#fileInput").addEventListener("change", (e) => {
+handleFiles(e.target.files);
+e.target.value = "";
+});
+const { age, height, weight, ftp } = loadSettings();
+if ($("#ageInput")) $("#ageInput").value = age > 0 ? age : "";
+if ($("#heightInput")) $("#heightInput").value = height > 0 ? height : "";
+$("#weightInput").value = weight;
+$("#ftpInput").value = ftp;
+const applyBodySettings = (showToast = false) => {
+const av = parseInt($("#ageInput")?.value, 10);
+const hv = parseFloat($("#heightInput")?.value);
+const wv = parseFloat($("#weightInput")?.value);
+const fv = parseFloat($("#ftpInput")?.value);
+if (Number.isFinite(av) && av >= 12 && av <= 95) localStorage.setItem(KEYS.age, String(av));
+if (Number.isFinite(hv) && hv >= 100 && hv <= 230) localStorage.setItem(KEYS.height, String(Math.round(hv * 10) / 10));
+if (Number.isFinite(wv) && wv >= 30 && wv <= 180) localStorage.setItem(KEYS.weight, String(Math.round(wv * 10) / 10));
+if (Number.isFinite(fv) && fv >= 50 && fv <= 600) localStorage.setItem(KEYS.ftp, String(Math.round(fv)));
+
+renderAll();
+if (showToast) toast("신체 · 나이 · FTP 기준값을 저장했어요!");
+};
+["prefLang", "prefUnit", "prefCountry", "prefTz"].forEach((id) => {
+$("#" + id)?.addEventListener("change", () => {
+const lang = $("#prefLang")?.value || "ko";
+const unit = $("#prefUnit")?.value || "metric";
+const country = $("#prefCountry")?.value || "KR";
+const tz = $("#prefTz")?.value || "auto";
+savePrefs({ lang, unit, country, tz });
+if ($("#kpiDist")) delete $("#kpiDist").dataset.km;
+if ($("#kpiElev")) delete $("#kpiElev").dataset.m;
+renderAll();
+toast((I18N[lang] || I18N.ko).savedMsg);
+});
+});
+$("#rrRaceSelect")?.addEventListener("change", (e) => {
+rrRaceIdx = parseInt(e.target.value, 10) || 0;
+rrCatIdx = 0;
+renderRaceResults();
+});
+$("#rrCatSelect")?.addEventListener("change", (e) => {
+rrCatIdx = parseInt(e.target.value, 10) || 0;
+renderRaceResults();
+});
+$$("#raceYearSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+raceCalYear = b.dataset.ryear;
+$$("#raceYearSeg .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+renderRaceCalendar();
+}));
+$$("#raceTypeChips .chip").forEach((c) => c.addEventListener("click", () => {
+raceCalType = c.dataset.rtype;
+$$("#raceTypeChips .chip").forEach((x) => x.classList.toggle("active", x === c));
+renderRaceCalendar();
+}));
+$$("#planModeSeg .seg-btn").forEach((b) => b.addEventListener("click", () => {
+localStorage.setItem("sa:plan_mode", b.dataset.pmode);
+renderTrainingPlan();
+}));
+$("#saveBodyBtn")?.addEventListener("click", () => applyBodySettings(true));
+$("#saveInbodyBtn")?.addEventListener("click", () => {
+const num = (id) => { const v = parseFloat($(id)?.value); return Number.isFinite(v) ? v : null; };
+const obj = {
+age: num("#ibAge"),
+sex: $("#ibSex")?.value === "F" ? "F" : "M",
+smm: num("#ibSmm"),
+pbf: num("#ibPbf"),
+vf: num("#ibVf"),
+bmr: num("#ibBmr"),
+bmi: num("#ibBmi"),
+score: num("#ibScore"),
+updated_at: new Date().toISOString().slice(0, 10),
+};
+const effAgeSave = obj.age && obj.age >= 12 && obj.age <= 95
+? Math.round(obj.age)
+: (Number(localStorage.getItem(KEYS.age) || 0) >= 12 ? Math.round(Number(localStorage.getItem(KEYS.age))) : null);
+if (effAgeSave) {
+obj.age = effAgeSave;
+localStorage.setItem(KEYS.age, String(effAgeSave));
+if ($("#ageInput")) $("#ageInput").value = String(effAgeSave);
+}
+localStorage.setItem(KEYS.inbody, JSON.stringify(obj));
+renderInbodyCoach();
+renderTrainingPlan();
+toast("인바디 정보 저장 · 식단/운동 분석 완료!");
+});
+$("#ageInput")?.addEventListener("change", () => applyBodySettings(false));
+$("#heightInput")?.addEventListener("change", () => applyBodySettings(false));
+$("#weightInput").addEventListener("change", () => applyBodySettings(false));
+$("#ftpInput").addEventListener("change", () => applyBodySettings(false));
+$("#loadSampleBtn").addEventListener("click", () => {
+askConfirm("예시 데이터 불러오기", "현재 저장된 기록을 지우고 화면 확인용 예시 데이터 12건으로 바꿀까요?", () => {
+clearStoredRidesOnly();
+localStorage.setItem(KEYS.mode, "sample");
+renderAll();
+toast("예시 데이터를 불러왔어요.");
+});
+});
+$("#clearAllBtn").addEventListener("click", () => {
+askConfirm("기록 모두 비우기", "저장된 라이딩 기록을 전부 삭제할까요?되돌릴 수 없어요.", () => {
+clearStoredRidesOnly();
+localStorage.setItem(KEYS.mode, "custom");
+renderAll();
+toast("모든 기록을 비웠어요.");
+});
+});
+$("#detailClose").addEventListener("click", closeDetail);
+$("#detailOverlay").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeDetail(); });
+$("#detailDelete").addEventListener("click", () => {
+if (!detailRideId) return;
+const id = detailRideId;
+closeDetail();
+askConfirm("기록 삭제", "이 라이딩 기록을 삭제할까요?", () => {
+deleteOneRide(id);
+renderAll();
+toast("기록을 삭제했어요.");
+});
+});
+$("#confirmClose").addEventListener("click", closeConfirm);
+$("#confirmCancel").addEventListener("click", closeConfirm);
+$("#confirmOverlay").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeConfirm(); });
+$("#confirmOk").addEventListener("click", () => {
+const fn = confirmCallback;
+closeConfirm();
+if (fn) fn();
+});
+
+// ==== 웹(PWA) 데이터 백업 · 복원 (localStorage의 sa:* 항목 전체) ====
+function collectBackupData(){
+const data ={};
+try{for(let i =0;i <localStorage.length;i++){const k =localStorage.key(i);if(k &&k.indexOf("sa:")===0){const v =localStorage.getItem(k);if(typeof v === "string")data[k]=v;}}}catch{}
+return{app:"strava-analyzer-web",version:1,exportedAt:new Date().toISOString(),data};
+}
+function downloadBackup(){
+let payload;
+try{payload =collectBackupData();}catch(e){toast("백업 데이터를 읽지 못했어요.");return;}
+const n =Object.keys(payload.data).length;
+if(!n){toast("저장된 데이터가 없어요.");return;}
+const blob =new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+const url =URL.createObjectURL(blob);
+const d =new Date();
+const stamp =`${d.getFullYear()}${String(d.getMonth() +1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}-${String(d.getHours()).padStart(2,"0")}${String(d.getMinutes()).padStart(2,"0")}`;
+const a =document.createElement("a");
+a.href =url;a.download =`strava-analyzer-backup-${stamp}.json`;
+document.body.appendChild(a);a.click();a.remove();
+setTimeout(()=>{try{URL.revokeObjectURL(url);}catch{}},1500);
+toast(`백업 파일을 내려받았어요 (${n}개 항목)`);
+}
+function restoreBackupText(text){
+let obj;
+try{obj =JSON.parse(text);}catch{toast("JSON 파일을 읽을 수 없어요.");return;}
+let data =null;
+if(obj &&typeof obj === "object"){
+if(obj.data &&typeof obj.data === "object")data =obj.data;
+else if(typeof obj["sa:mode"] === "string" ||typeof obj["sa:ride_ids"] === "string")data =obj;
+}
+if(!data){toast("스트라바 분석기 백업 파일이 아니에요.");return;}
+const keys =Object.keys(data).filter((k)=>k.indexOf("sa:")===0 &&typeof data[k] === "string");
+if(!keys.length){toast("복원할 데이터가 비어 있어요.");return;}
+askConfirm("백업 복원",`이 브라우저에 저장된 데이터를 모두 지우고 백업 파일의 ${keys.length}개 항목으로 되돌릴까요?`,()=>{
+try{
+const del =[];
+for(let i =0;i <localStorage.length;i++){const k =localStorage.key(i);if(k &&k.indexOf("sa:")===0)del.push(k);}
+del.forEach((k)=>localStorage.removeItem(k));
+keys.forEach((k)=>localStorage.setItem(k,data[k]));
+toast("백업을 복원했어요. 화면을 새로고침합니다.");
+setTimeout(()=>location.reload(),700);
+}catch(e){toast("복원 중 문제가 생겼어요.");}
+});
+}
+$("#backupDownloadBtn")?.addEventListener("click", downloadBackup);
+$("#backupRestoreBtn")?.addEventListener("click", ()=>{const inp =$("#backupFileInput");if(inp){inp.value ="";inp.click();}});
+$("#backupFileInput")?.addEventListener("change", (e)=>{
+const f =e.target.files &&e.target.files[0];
+if(!f)return;
+const reader =new FileReader();
+reader.onload =()=>{restoreBackupText(String(reader.result ||""));};
+reader.onerror =()=>{toast("파일을 읽지 못했어요.");};
+reader.readAsText(f);
+});
+renderAll();
+})();
