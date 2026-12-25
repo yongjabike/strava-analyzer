@@ -38,3 +38,13 @@ a.btn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visibl
   .tabbar-inner{max-width:1040px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* 그래프 가로 이동 페이저 (◀ 이전 · 진행 바 · 다음 ▶) */
+.chart-pager{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px}
+.cp-btn{appearance:none;flex-shrink:0;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-family:inherit;font-size:12px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer}
+.cp-btn:active:not(:disabled){background:var(--fill)}
+.cp-btn:disabled{opacity:.38;cursor:default}
+.cp-track{position:relative;flex:1;min-width:48px;height:30px;border-radius:999px;background:linear-gradient(var(--fill),var(--fill)) center / 100% 10px no-repeat;cursor:pointer}
+.cp-fill{position:absolute;left:0;top:50%;transform:translateY(-50%);height:10px;width:0;border-radius:999px;background:var(--accent);transition:width .12s linear}
+.chart-pager[data-tone="green"] .cp-fill{background:var(--green)}
+@media (prefers-reduced-motion:reduce){.cp-fill{transition:none}}

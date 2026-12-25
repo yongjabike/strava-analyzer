@@ -906,3 +906,165 @@ return list.length;
 window.StravaApp ={loadRides,getMode,replaceAllRides:replaceAllStoredRides,renderAll,switchTab,toast,askConfirm,normalizeType};
 renderAll();
 })();
+// ==== 그래프 가로 이동: 슬라이더(range) → 버튼 페이저(◀ 이전 · 진행 바 · 다음 ▶) ====
+// 폰에서 슬라이더를 옆으로 밀면 앱 사이드 메뉴가 열리는 문제를 막기 위해
+// 모든 차트 이동 슬라이더를 숨기고, 바로 뒤에 눌러서 이동하는 페이저를 자동 생성한다.
+(function upgradeChartPagers() {
+  const INPUT_SEL = 'input[type="range"].chart-drag, input[type="range"].vo2-chart-drag, input[type="range"].ef-chart-drag';
+  const SCROLL_SEL = '.chart-scroll, .vo2-chart-scroll, .ef-chart-scroll';
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+
+  function raf(fn) {
+    return typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16);
+  }
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  function fireInput(input) {
+    let ev;
+    try { ev = new Event('input', { bubbles: true }); }
+    catch (e) {
+      try { ev = document.createEvent('Event'); ev.initEvent('input', true, false); }
+      catch (e2) { return; }
+    }
+    input.dispatchEvent(ev);
+  }
+  function findScroller(input) {
+    let sib = input.previousElementSibling;
+    while (sib) {
+      if (sib.matches && sib.matches(SCROLL_SEL)) return sib;
+      if (sib.querySelector) {
+        const inner = sib.querySelector(SCROLL_SEL);
+        if (inner) return inner;
+      }
+      sib = sib.previousElementSibling;
+    }
+    const parent = input.parentElement;
+    return parent && parent.querySelector ? parent.querySelector(SCROLL_SEL) : null;
+  }
+
+  function upgradeInput(input) {
+    if (!input || (input.dataset && input.dataset.cpUpgraded === '1')) return;
+    if (input.nextElementSibling && input.nextElementSibling.classList && input.nextElementSibling.classList.contains('chart-pager')) {
+      if (input.dataset) input.dataset.cpUpgraded = '1';
+      return;
+    }
+    const sc = findScroller(input);
+    if (!sc || !input.parentNode) return;
+    if (input.dataset) input.dataset.cpUpgraded = '1';
+    input.style.display = 'none';
+    input.setAttribute('aria-hidden', 'true');
+    input.tabIndex = -1;
+
+    const label = input.getAttribute('aria-label') || '그래프 가로 이동';
+    const pager = document.createElement('div');
+    pager.className = 'chart-pager';
+    if (/(^|\s)ef-chart-drag(\s|$)/.test(input.className || '')) pager.setAttribute('data-tone', 'green');
+    pager.setAttribute('role', 'group');
+    pager.setAttribute('aria-label', label);
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'cp-btn cp-prev';
+    prevBtn.textContent = '◀ 이전';
+    prevBtn.setAttribute('aria-label', label + ' 이전');
+
+    const track = document.createElement('div');
+    track.className = 'cp-track';
+    track.setAttribute('role', 'slider');
+    track.setAttribute('tabindex', '0');
+    track.setAttribute('aria-label', label);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', '0');
+    const fill = document.createElement('div');
+    fill.className = 'cp-fill';
+    track.appendChild(fill);
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'cp-btn cp-next';
+    nextBtn.textContent = '다음 ▶';
+    nextBtn.setAttribute('aria-label', label + ' 다음');
+
+    pager.appendChild(prevBtn);
+    pager.appendChild(track);
+    pager.appendChild(nextBtn);
+    input.parentNode.insertBefore(pager, input.nextSibling);
+
+    const maxScroll = () => Math.max(0, sc.scrollWidth - sc.clientWidth);
+    const update = () => {
+      const max = maxScroll();
+      const hasOverflow = max > 1;
+      pager.style.display = hasOverflow ? '' : 'none';
+      const pct = hasOverflow ? clamp(sc.scrollLeft / max, 0, 1) : 0;
+      const pctInt = Math.round(pct * 100);
+      fill.style.width = pctInt + '%';
+      track.setAttribute('aria-valuenow', String(pctInt));
+      prevBtn.disabled = !hasOverflow || sc.scrollLeft <= 1;
+      nextBtn.disabled = !hasOverflow || sc.scrollLeft >= max - 1;
+    };
+    const goToPct = (pct) => {
+      const max = maxScroll();
+      if (max <= 0) return;
+      input.value = String(clamp(Math.round(pct), 0, 100));
+      fireInput(input);
+      update();
+    };
+    const page = (dir) => {
+      const max = maxScroll();
+      if (max <= 0) return;
+      const step = Math.max(48, sc.clientWidth * 0.8);
+      const target = clamp(sc.scrollLeft + dir * step, 0, max);
+      goToPct((target / max) * 100);
+    };
+
+    prevBtn.addEventListener('click', () => page(-1));
+    nextBtn.addEventListener('click', () => page(1));
+    track.addEventListener('click', (e) => {
+      const rect = track.getBoundingClientRect();
+      if (!rect || !rect.width) return;
+      goToPct(((e.clientX - rect.left) / rect.width) * 100);
+    });
+    track.addEventListener('keydown', (e) => {
+      const cur = parseFloat(input.value) || 0;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); goToPct(cur - 10); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); goToPct(cur + 10); }
+      else if (e.key === 'Home') { e.preventDefault(); goToPct(0); }
+      else if (e.key === 'End') { e.preventDefault(); goToPct(100); }
+    });
+    sc.addEventListener('scroll', update, { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      try { new ResizeObserver(update).observe(sc); } catch (e) {}
+    } else if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', update, { passive: true });
+    }
+    raf(update);
+    setTimeout(update, 60);
+  }
+
+  function upgradeAll() {
+    const inputs = document.querySelectorAll(INPUT_SEL);
+    for (let i = 0; i < inputs.length; i++) upgradeInput(inputs[i]);
+  }
+
+  let scheduled = false;
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    raf(() => { scheduled = false; upgradeAll(); });
+  }
+
+  if (typeof MutationObserver === 'function' && document.body) {
+    try {
+      new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+  upgradeAll();
+  schedule();
+  if (typeof document.addEventListener === 'function') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule);
+    else document.addEventListener('DOMContentLoaded', schedule, { once: true });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('load', schedule, { once: true });
+  }
+})();
