@@ -44,7 +44,8 @@ a.btn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visibl
 .cp-btn{appearance:none;flex-shrink:0;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-family:inherit;font-size:12px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer}
 .cp-btn:active:not(:disabled){background:var(--fill)}
 .cp-btn:disabled{opacity:.38;cursor:default}
-.cp-track{position:relative;flex:1;min-width:48px;height:30px;border-radius:999px;background:linear-gradient(var(--fill),var(--fill)) center / 100% 10px no-repeat;cursor:pointer}
-.cp-fill{position:absolute;left:0;top:50%;transform:translateY(-50%);height:10px;width:0;border-radius:999px;background:var(--accent);transition:width .12s linear}
+.cp-track{position:relative;flex:1;min-width:48px;height:14px;border-radius:999px;background:linear-gradient(var(--fill),var(--fill)) center / 100% 10px no-repeat;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none}
+.cp-track::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
+.cp-fill{position:absolute;left:0;top:50%;transform:translateY(-50%);height:10px;width:0;border-radius:999px;background:var(--accent);will-change:left;pointer-events:none}
 .chart-pager[data-tone="green"] .cp-fill{background:var(--green)}
-@media (prefers-reduced-motion:reduce){.cp-fill{transition:none}}
+input[type="range"].chart-drag, input[type="range"].vo2-chart-drag, input[type="range"].ef-chart-drag{display:none !important;visibility:hidden !important;height:0 !important;margin:0 !important;padding:0 !important}

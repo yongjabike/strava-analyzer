@@ -908,7 +908,8 @@ renderAll();
 })();
 // ==== 그래프 가로 이동: 슬라이더(range) → 버튼 페이저(◀ 이전 · 진행 바 · 다음 ▶) ====
 // 폰에서 슬라이더를 옆으로 밀면 앱 사이드 메뉴가 열리는 문제를 막기 위해
-// 모든 차트 이동 슬라이더를 숨기고, 바로 뒤에 눌러서 이동하는 페이저를 자동 생성한다.
+// 모든 차트 이동 슬라이더를 숨기고, 바로 뒤에 붙는 페이저(이전 · 진행 바 · 다음)를 자동 생성한다.
+// 진행 바는 포인터 드래그(setPointerCapture + requestAnimationFrame 스로틀)와 클릭 점프·키보드 조작을 모두 지원한다.
 (function upgradeChartPagers() {
   const INPUT_SEL = 'input[type="range"].chart-drag, input[type="range"].vo2-chart-drag, input[type="range"].ef-chart-drag';
   const SCROLL_SEL = '.chart-scroll, .vo2-chart-scroll, .ef-chart-scroll';
@@ -940,19 +941,71 @@ renderAll();
     const parent = input.parentElement;
     return parent && parent.querySelector ? parent.querySelector(SCROLL_SEL) : null;
   }
-
-  function upgradeInput(input) {
-    if (!input || (input.dataset && input.dataset.cpUpgraded === '1')) return;
-    if (input.nextElementSibling && input.nextElementSibling.classList && input.nextElementSibling.classList.contains('chart-pager')) {
-      if (input.dataset) input.dataset.cpUpgraded = '1';
-      return;
-    }
-    const sc = findScroller(input);
-    if (!sc || !input.parentNode) return;
-    if (input.dataset) input.dataset.cpUpgraded = '1';
+  // 기존 range 슬라이더는 어떤 경로로든 즉시 숨긴다 (styles.css의 !important 규칙과 이중 안전장치)
+  function hideInput(input) {
     input.style.display = 'none';
+    input.style.visibility = 'hidden';
+    input.style.height = '0';
+    input.style.margin = '0';
+    input.style.padding = '0';
     input.setAttribute('aria-hidden', 'true');
     input.tabIndex = -1;
+    if (input.dataset) input.dataset.cpUpgraded = '1';
+  }
+
+  // 살아 있는 페이저의 표시 상태를 한꺼번에 다시 계산 (탭 전환·화면 회전·리사이즈·늦은 레이아웃 대응)
+  const controllers = [];
+  let refreshPending = false;
+  let refreshTimer = 0;
+  function refreshAll() {
+    for (let i = controllers.length - 1; i >= 0; i--) {
+      const c = controllers[i];
+      if (!c.pager || !c.pager.parentNode) { controllers.splice(i, 1); continue; }
+      try { c.update(); } catch (e) {}
+    }
+  }
+  function scheduleRefresh() {
+    if (refreshPending) return;
+    refreshPending = true;
+    raf(function () {
+      refreshPending = false;
+      refreshAll();
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refreshAll, 120);
+    });
+  }
+
+  // 같은 host에 중복 페이저가 남지 않도록 정리하고, 주인 input이 사라진 페이저는 제거
+  function cleanupPagers() {
+    const all = document.querySelectorAll('.chart-pager');
+    for (let i = all.length - 1; i >= 0; i--) {
+      const p = all[i];
+      const inp = p._cpInput;
+      if (!inp || inp.parentNode !== p.parentNode) {
+        if (p.parentNode) p.parentNode.removeChild(p);
+        continue;
+      }
+      for (let j = i - 1; j >= 0; j--) {
+        const q = all[j];
+        if (q._cpInput === inp && q.parentNode === p.parentNode) {
+          if (q.parentNode) q.parentNode.removeChild(q);
+        }
+      }
+    }
+  }
+
+  function upgradeInput(input) {
+    if (!input || !input.parentNode) return;
+    const host = input.parentNode;
+    // 1) 기존 range 슬라이더는 페이저 유무와 관계없이 항상 숨긴다
+    hideInput(input);
+    // 2) 같은 host에 이 input의 페이저가 이미 있으면 그대로 두고 끝낸다 (중복은 cleanupPagers가 정리)
+    const siblings = host.querySelectorAll('.chart-pager');
+    for (let i = 0; i < siblings.length; i++) {
+      if (siblings[i]._cpInput === input) return;
+    }
+    const sc = findScroller(input);
+    if (!sc) return;
 
     const label = input.getAttribute('aria-label') || '그래프 가로 이동';
     const pager = document.createElement('div');
@@ -988,17 +1041,21 @@ renderAll();
     pager.appendChild(prevBtn);
     pager.appendChild(track);
     pager.appendChild(nextBtn);
+    pager._cpInput = input;
     input.parentNode.insertBefore(pager, input.nextSibling);
 
     const maxScroll = () => Math.max(0, sc.scrollWidth - sc.clientWidth);
+    const paint = (pct) => {
+      const pctInt = Math.round(clamp(pct, 0, 100));
+      fill.style.width = pctInt + '%';
+      track.setAttribute('aria-valuenow', String(pctInt));
+    };
     const update = () => {
       const max = maxScroll();
       const hasOverflow = max > 1;
       pager.style.display = hasOverflow ? '' : 'none';
       const pct = hasOverflow ? clamp(sc.scrollLeft / max, 0, 1) : 0;
-      const pctInt = Math.round(pct * 100);
-      fill.style.width = pctInt + '%';
-      track.setAttribute('aria-valuenow', String(pctInt));
+      paint(pct * 100);
       prevBtn.disabled = !hasOverflow || sc.scrollLeft <= 1;
       nextBtn.disabled = !hasOverflow || sc.scrollLeft >= max - 1;
     };
@@ -1019,7 +1076,80 @@ renderAll();
 
     prevBtn.addEventListener('click', () => page(-1));
     nextBtn.addEventListener('click', () => page(1));
+
+    // ---- 포인터 드래그 (setPointerCapture + rAF 스로틀, 60fps) ----
+    // 터치 전용 이벤트는 따로 붙이지 않는다 — Pointer Events 하나로 마우스·터치·펜을 모두 처리한다.
+    let dragId = null;
+    let dragRect = null;
+    let dragMax = 0;
+    let dragX = null;
+    let dragRaf = 0;
+    let pointerTs = 0;
+
+    const applyDrag = () => {
+      if (dragX === null || !dragRect || !dragRect.width) return;
+      const pct = clamp(((dragX - dragRect.left) / dragRect.width) * 100, 0, 100);
+      if (dragMax > 0) {
+        const target = (pct / 100) * dragMax;
+        sc.scrollLeft = target;
+        prevBtn.disabled = target <= 1;
+        nextBtn.disabled = target >= dragMax - 1;
+      }
+      paint(pct);
+    };
+    const runDragFrame = () => {
+      dragRaf = 0;
+      if (dragId === null) return;
+      applyDrag();
+    };
+    const scheduleDrag = () => {
+      if (!dragRaf) dragRaf = raf(runDragFrame);
+    };
+    const endDrag = (e) => {
+      if (dragId === null) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== dragId) return;
+      const id = dragId;
+      if (dragRaf) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dragRaf);
+        clearTimeout(dragRaf);
+        dragRaf = 0;
+        applyDrag();
+      }
+      dragId = null;
+      dragX = null;
+      try {
+        if (track.releasePointerCapture && track.hasPointerCapture && track.hasPointerCapture(id)) track.releasePointerCapture(id);
+      } catch (err) {}
+      track.classList.remove('cp-dragging');
+      update();
+    };
+
+    track.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (dragId !== null) return;
+      pointerTs = Date.now ? Date.now() : new Date().getTime();
+      dragRect = track.getBoundingClientRect();
+      dragMax = maxScroll();
+      if (dragMax <= 0 || !dragRect.width) return;
+      dragId = e.pointerId;
+      dragX = e.clientX;
+      try { if (track.setPointerCapture) track.setPointerCapture(e.pointerId); } catch (err) {}
+      track.classList.add('cp-dragging');
+      scheduleDrag();
+    });
+    track.addEventListener('pointermove', (e) => {
+      if (dragId === null || e.pointerId !== dragId) return;
+      dragX = e.clientX;
+      scheduleDrag();
+    });
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+    track.addEventListener('lostpointercapture', endDrag);
+
+    // 클릭(키보드·보조기기·합성 클릭 포함)은 클릭 위치로 점프. 실제 포인터 클릭은 pointerdown에서 이미 이동했다.
     track.addEventListener('click', (e) => {
+      const now = Date.now ? Date.now() : new Date().getTime();
+      if (now - pointerTs < 700) { pointerTs = 0; return; }
       const rect = track.getBoundingClientRect();
       if (!rect || !rect.width) return;
       goToPct(((e.clientX - rect.left) / rect.width) * 100);
@@ -1037,13 +1167,25 @@ renderAll();
     } else if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('resize', update, { passive: true });
     }
+    if (typeof IntersectionObserver === 'function') {
+      try {
+        new IntersectionObserver((entries) => {
+          for (let i = 0; i < entries.length; i++) if (entries[i].isIntersecting) scheduleRefresh();
+        }).observe(sc);
+      } catch (e) {}
+    }
+    controllers.push({ pager: pager, update: update });
     raf(update);
     setTimeout(update, 60);
+    setTimeout(update, 250);
+    setTimeout(update, 600);
   }
 
   function upgradeAll() {
+    cleanupPagers();
     const inputs = document.querySelectorAll(INPUT_SEL);
     for (let i = 0; i < inputs.length; i++) upgradeInput(inputs[i]);
+    cleanupPagers();
   }
 
   let scheduled = false;
@@ -1063,8 +1205,13 @@ renderAll();
   if (typeof document.addEventListener === 'function') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule);
     else document.addEventListener('DOMContentLoaded', schedule, { once: true });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) scheduleRefresh(); });
+    document.addEventListener('click', scheduleRefresh, true);
   }
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('load', schedule, { once: true });
+    window.addEventListener('pageshow', scheduleRefresh);
+    window.addEventListener('resize', scheduleRefresh, { passive: true });
+    window.addEventListener('orientationchange', scheduleRefresh, { passive: true });
   }
 })();
