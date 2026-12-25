@@ -15,9 +15,12 @@
   const AUTH_KEY = "sa:strava_auth";
   const EXPIRY_MARGIN_SEC = 300; // 만료 5분 전에 미리 갱신
   const MAX_PAGES = 3;           // Rate limit 고려: 최대 3페이지(300건)
+  const MAX_YEAR_PAGES = 15;     // 최근 1년 전체: 최대 15페이지(1,500건) 안전 상한
+  const YEAR_WINDOW_SEC = 366 * 86400; // 최근 1년(윤년 하루 여유)
   const PER_PAGE = 100;
 
   let syncing = false;
+  let syncKind = null; // null | "recent" | "year"
   let connecting = false;
 
   function app() {
@@ -274,6 +277,70 @@
     return { added: added.length, total: total, reachedExisting: reachedExisting };
   }
 
+  // ==== 최근 1년 전체 불러오기: after 파라미터로 1년 전부터, 최대 15페이지(1,500건) ====
+  // 기존 활동 ID를 만나도 멈추지 않고 끝까지 훑어 누락된 기록을 채운다.
+  // 기존 기록은 mergeExistingRide로 빈 값/0값만 채우고 peaks·profile·수동 입력값은 절대 덮어쓰지 않는다.
+  async function syncStravaLastYear(onProgress) {
+    if (!readAuth()) {
+      const e = new Error("스트라바 계정이 연결되어 있지 않아요.");
+      e.code = "not_connected";
+      throw e;
+    }
+    const b = app();
+    const isCustom = !!(b && typeof b.getMode === "function" && b.getMode() === "custom");
+    const existing = isCustom && b ? b.loadRides().slice() : [];
+    const byId = new Map();
+    existing.forEach((r, i) => { if (r && r.id) byId.set(r.id, i); });
+
+    const after = Math.floor(Date.now() / 1000) - YEAR_WINDOW_SEC;
+    const added = [];
+    let changedExisting = false;
+    let checked = 0;
+    if (typeof onProgress === "function") onProgress(checked);
+
+    for (let page = 1; page <= MAX_YEAR_PAGES; page++) {
+      const list = await stravaGet("/athlete/activities?after=" + after + "&per_page=" + PER_PAGE + "&page=" + page, 0);
+      if (!Array.isArray(list) || !list.length) break;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!a || a.id === undefined || a.id === null) continue;
+        checked++;
+        const id = "strava_" + a.id;
+        const incoming = activityToRide(a);
+        if (byId.has(id)) {
+          const idx = byId.get(id);
+          if (idx < existing.length) {
+            const merged = mergeExistingRide(existing[idx], incoming);
+            if (merged !== existing[idx]) { existing[idx] = merged; changedExisting = true; }
+          }
+          continue; // 기존 활동 ID를 만나도 멈추지 않는다
+        }
+        byId.set(id, existing.length + added.length);
+        added.push(incoming);
+      }
+      if (typeof onProgress === "function") onProgress(checked);
+      if (list.length < PER_PAGE) break;
+    }
+
+    const mergedList = added.length ? existing.concat(added) : existing;
+    const total = mergedList.length;
+    if (b && typeof b.replaceAllRides === "function" && (added.length || changedExisting)) {
+      b.replaceAllRides(mergedList);
+    }
+
+    const auth = readAuth() || {};
+    auth.last_sync_at = new Date().toISOString();
+    auth.last_sync_added = added.length;
+    auth.last_sync_total = total;
+    writeAuth(auth);
+
+    if (b && typeof b.renderAll === "function") b.renderAll();
+    notify(added.length
+      ? "최근 1년치에서 " + added.length + "건 새로 채웠어요! (총 " + total + "건)"
+      : "최근 1년 기록이 이미 모두 있어요.");
+    return { added: added.length, total: total, checked: checked, changedExisting: changedExisting };
+  }
+
   // ==== 화면(불러오기 탭 카드) ====
   function renderCard(message) {
     const body = byId("stravaOauthBody");
@@ -307,14 +374,20 @@
     }
     if (stored > 0) bits.push("저장된 기록 " + stored + "건");
 
+    const busy = !!syncing;
     body.innerHTML =
-      '<button class="btn accent" id="stravaSyncBtn" type="button"' + (syncing ? ' disabled style="opacity:.55"' : "") + ">" + (syncing ? "불러오는 중…" : "새 기록 불러오기") + "</button>" +
+      '<div class="btn-row">' +
+        '<button class="btn accent" id="stravaSyncBtn" type="button"' + (busy ? ' disabled style="opacity:.55"' : "") + ">" + (busy && syncKind !== "year" ? "불러오는 중…" : "새 기록 불러오기") + "</button>" +
+        '<button class="btn secondary" id="stravaSyncYearBtn" type="button"' + (busy ? ' disabled style="opacity:.55"' : "") + ">" + (busy && syncKind === "year" ? "불러오는 중…" : "최근 1년 불러오기") + "</button>" +
+      "</div>" +
       '<div class="note mt-10" id="stravaSyncStatus" style="line-height:1.45">' + esc(bits.join(" · ")) + "</div>" +
       msgHtml +
       '<div class="btn-row mt-10" style="grid-template-columns:1fr"><button class="btn secondary" id="stravaDisconnectBtn" type="button">연결 해제</button></div>';
 
     const syncBtn = byId("stravaSyncBtn");
     if (syncBtn) syncBtn.addEventListener("click", onSyncClick);
+    const syncYearBtn = byId("stravaSyncYearBtn");
+    if (syncYearBtn) syncYearBtn.addEventListener("click", onSyncYearClick);
     const disBtn = byId("stravaDisconnectBtn");
     if (disBtn) disBtn.addEventListener("click", onDisconnectClick);
   }
@@ -326,12 +399,19 @@
     return e.message || String(e);
   }
 
+  function setSyncStatus(text) {
+    const el = byId("stravaSyncStatus");
+    if (el) el.textContent = text;
+  }
+
   async function runSync(firstConnect) {
     syncing = true;
+    syncKind = "recent";
     renderCard("");
     try {
       const res = await syncStravaActivities();
       syncing = false;
+      syncKind = null;
       renderCard("");
       if (firstConnect && res.total > 0) {
         const b = app();
@@ -340,6 +420,27 @@
       return res;
     } catch (e) {
       syncing = false;
+      syncKind = null;
+      const msg = humanError(e);
+      renderCard(msg);
+      throw e;
+    }
+  }
+
+  async function runSyncYear() {
+    syncing = true;
+    syncKind = "year";
+    renderCard("");
+    setSyncStatus("최근 1년 기록 불러오는 중… (0건 확인)");
+    try {
+      const res = await syncStravaLastYear((n) => setSyncStatus("최근 1년 기록 불러오는 중… (" + n + "건 확인)"));
+      syncing = false;
+      syncKind = null;
+      renderCard("");
+      return res;
+    } catch (e) {
+      syncing = false;
+      syncKind = null;
       const msg = humanError(e);
       renderCard(msg);
       throw e;
@@ -355,10 +456,20 @@
     }
   }
 
+  async function onSyncYearClick() {
+    if (syncing) return;
+    try {
+      await runSyncYear();
+    } catch (e) {
+      notify(humanError(e));
+    }
+  }
+
   function onDisconnectClick() {
     const doDisconnect = () => {
       clearAuth();
       syncing = false;
+      syncKind = null;
       renderCard("");
       notify("스트라바 연결을 해제했어요. 저장된 기록은 그대로 남아 있어요.");
     };
@@ -421,6 +532,7 @@
   window.StravaOAuth = {
     init: init,
     syncStravaActivities: syncStravaActivities,
+    syncStravaLastYear: syncStravaLastYear,
     activityToRide: activityToRide,
     mapStravaType: mapStravaType,
     mergeExistingRide: mergeExistingRide,
