@@ -281,8 +281,8 @@ return races;}
 function getMyRaceResultsMap(){const map =new Map();loadStoredRacesForResults().forEach((rc)=>{if(!rc.date)return;for(const ct of(rc.categories ||[])){const row =(ct.rows ||[]).find((x)=>isMyRaceRow(x.name));if(row){map.set(rc.date,{rank:row.rank,time:row.time ||"",cat:ct.name ||"",raceName:rc.name ||""});break;}
 }
 });return map;}
-function renderRaceResults(){const card =$("#raceResultsCard");if(!card)return;const races =loadStoredRacesForResults();if(!races.length){card.style.display ="none";return;}
-card.style.display ="";if(rrRaceIdx >=races.length)rrRaceIdx =0;const findMyInRace =(rc)=>{const cs =rc.categories ||[];for(let ci =0;ci <cs.length;ci++){const mr =(cs[ci].rows ||[]).find((x)=>isMyRaceRow(x.name));if(mr)return{catIdx:ci,catName:cs[ci].name ||"",row:mr};}
+function renderRaceResults(){const card =$("#raceResultsCard");if(!card)return;const nameInp =$("#rrNameInput");if(nameInp &&document.activeElement !==nameInp){const sv =localStorage.getItem("sa:my_name")||"";if(nameInp.value !==sv)nameInp.value =sv;}const selWrap =$("#rrSelectWrap");const saveBtn =$("#rrSaveNameBtn");const races =loadStoredRacesForResults();card.style.display ="";if(!races.length){if(selWrap)selWrap.style.display ="none";if(saveBtn)saveBtn.textContent ="대회 기록 표시";$("#raceResultsSub").textContent ="이름으로 내 기록 강조";$("#raceResultsList").innerHTML =`<div style="padding:12px 10px;text-align:center;font-size:12px;line-height:1.55;color:var(--quiet);border:1px dashed var(--line);border-radius:10px">이름을 저장해 두면 백업 JSON 복원 시 내 기록이 자동으로 강조돼요.<br>(공식 대회 순위 자동 검색은 피클 미니앱의 '대회 기록 불러오기' 버튼으로 가능해요.)<br><a href="https://pickle.com/s/c0asHgEU7MbPUv_uSS95Ew" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;color:var(--accent);font-weight:800;text-decoration:underline">피클 미니앱에서 대회 기록 불러오기 ↗</a></div>`;return;}
+if(selWrap)selWrap.style.display ="grid";if(saveBtn)saveBtn.textContent ="내 이름 저장";if(rrRaceIdx >=races.length)rrRaceIdx =0;const findMyInRace =(rc)=>{const cs =rc.categories ||[];for(let ci =0;ci <cs.length;ci++){const mr =(cs[ci].rows ||[]).find((x)=>isMyRaceRow(x.name));if(mr)return{catIdx:ci,catName:cs[ci].name ||"",row:mr};}
 return null;};const raceSel =$("#rrRaceSelect");if(raceSel){raceSel.innerHTML =races.map((rc,i)=>{const mr =findMyInRace(rc);const star =mr?`★ ${mr.row.rank}위 · `:"";return `<option value="${i}" ${i === rrRaceIdx ? "selected" : ""}>${star}${escapeHtml(rc.date ?`${rc.date.slice(5)}· `: "")}${escapeHtml(rc.name || "대회")}</option>`;}).join("");}
 const race =races[rrRaceIdx];const cats =Array.isArray(race.categories)?race.categories:[];if(rrCatIdx >=cats.length)rrCatIdx =0;const catSel =$("#rrCatSelect");if(catSel){catSel.innerHTML =cats.map((ct,i)=>{const hasMe =(ct.rows ||[]).find((x)=>isMyRaceRow(x.name));const age =getCatAgeLabel(ct.name);const ageTxt =age &&!String(ct.name ||"").includes(age.replace("통상 ",""))?` · ${age}`:"";const prefix =hasMe?`★ ${hasMe.rank}위 · `:"";return `<option value="${i}" ${i === rrCatIdx ? "selected" : ""}>${prefix}${escapeHtml(ct.name || "전체")}${ageTxt} (${(ct.rows || []).length}명)</option>`;}).join("");}
 const cat =cats[rrCatIdx];const rows =cat &&Array.isArray(cat.rows)?cat.rows:[];const myInRace =findMyInRace(race);const catAge =cat?getCatAgeLabel(cat.name):"";$("#raceResultsSub").textContent =`${races.length}개 대회 · 전원 ${rows.length}명${catAge ? ` · ${catAge}` : ""}`;const myBanner =myInRace?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:8px;border-radius:10px;border:1.5px solid var(--accent);background:var(--accent-soft);font-size:12px"><div style="min-width:0"><div style="font-weight:800;color:var(--accent)">★ 내가 참가한 대회 · ${myInRace.row.rank}위 (${escapeHtml(myInRace.row.time || "-")})</div><div style="font-size:11px;color:var(--text);margin-top:1px">${escapeHtml(myInRace.catName)}${getCatAgeLabel(myInRace.catName) ?` · ${getCatAgeLabel(myInRace.catName)}`: ""}</div></div> ${rrCatIdx !== myInRace.catIdx ?`<button type="button" id="rrJumpMyCat" style="flex-shrink:0;padding:4px 9px;border-radius:999px;border:0;background:var(--accent);color:#fff;font-size:11px;font-weight:800;cursor:pointer">내 부문</button>`: ""} </div>`:"";if(!rows.length){$("#raceResultsList").innerHTML =`${myBanner}<div style="padding:10px 0;text-align:center;font-size:12.5px;color:var(--quiet)">기록 데이터가 없어요.</div>`;}else{$("#raceResultsList").innerHTML =myBanner +rows.map((row)=>{const isMe =isMyRaceRow(row.name);return `<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;margin-bottom:5px;border-radius:10px;border:1px solid ${isMe ? "var(--accent)" : "var(--line)"};background:${isMe ? "var(--accent-soft)" : "transparent"}"><span style="width:24px;flex-shrink:0;text-align:center;font-size:13px;font-weight:800;color:${Number(row.rank) <= 3 ? "var(--accent)" : "var(--quiet)"}">${row.rank ?? "-"}</span><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:${isMe ? "800" : "700"};color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(row.name || "-")}${isMe ? " ★ (나)" : ""}</div> ${row.club ?`<div style="font-size:11px;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(row.club)}</div>`: ""} </div><span style="font-size:12.5px;font-weight:800;color:${isMe ? "var(--accent)" : "var(--text)"};flex-shrink:0;white-space:nowrap;font-variant-numeric:tabular-nums">${escapeHtml(row.time || "-")}</span></div>`;}).join("");}
@@ -727,6 +727,25 @@ if ($("#kpiElev")) delete $("#kpiElev").dataset.m;
 renderAll();
 toast((I18N[lang] || I18N.ko).savedMsg);
 });
+});
+const saveRrName = () => {
+const v = ($("#rrNameInput")?.value || "").trim();
+try {
+if (v) localStorage.setItem("sa:my_name", v);
+else localStorage.removeItem("sa:my_name");
+} catch {}
+return v;
+};
+$("#rrNameInput")?.addEventListener("input", () => {
+saveRrName();
+renderRaceResults();
+});
+$("#rrSaveNameBtn")?.addEventListener("click", () => {
+const v = saveRrName();
+renderRaceResults();
+if (!v) { toast("선수 이름을 먼저 입력해 주세요."); return; }
+if (loadStoredRacesForResults().length) toast(`'${v}' 저장했어요. 대회 순위에서 내 기록을 ★ (나)로 강조해 드려요.`);
+else toast(`'${v}' 이름을 저장했어요. 대회 기록을 불러오면 내 기록이 자동으로 강조돼요.`);
 });
 $("#rrRaceSelect")?.addEventListener("change", (e) => {
 rrRaceIdx = parseInt(e.target.value, 10) || 0;
