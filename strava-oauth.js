@@ -170,6 +170,7 @@
       const b = app();
       return b && typeof b.normalizeType === "function" ? b.normalizeType(fallbackName || "") : "road";
     }
+    if (s.indexOf("swim") >= 0) return "swim"; // Swim, OpenWaterSwim
     if (s.indexOf("virtual") >= 0) return "indoor"; // VirtualRide, VirtualRun 등
     if (s.indexOf("mountain") >= 0 || s.indexOf("mtb") >= 0 || s.indexOf("gravel") >= 0) return "mtb"; // MountainBikeRide, EMountainBikeRide, GravelRide
     if (s.indexOf("ebike") >= 0 || s.indexOf("emountainbike") >= 0) return "other"; // EBikeRide → E-Bike
