@@ -740,6 +740,8 @@ editingSegId = null;
 function switchTab(name) {
 $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
 $$(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${name}`));
+const ob = document.getElementById("cardOrderBtn");
+if (ob) ob.style.display = name === "overview" ? "" : "none";
 window.scrollTo({ top: 0, behavior: "instant" });
 }
 $$(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
@@ -1416,3 +1418,29 @@ renderAll();
   }
 })();
 
+/* v29: 요약 탭 카드 번호·순서 */
+(function(){
+var K="sa:card_order",P=document.getElementById("panel-overview"),D={},U={},tt=0;
+if(!P)return;
+function eh(s){return String(s).replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]})}
+function ttl(c){var t=c.querySelector(".card-title"),b=t?t.querySelector(".card-num"):null,s=t?t.textContent:"";if(b)s=s.replace(b.textContent,"");try{s=s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu,"")}catch(e){}s=s.replace(/\s+/g," ").trim();return s||"카드"}
+function cs(p){return Array.prototype.slice.call(p.querySelectorAll(".card"))}
+function slug(s){return s.replace(/[^0-9A-Za-z가-힣]+/g,"-").replace(/^-+|-+$/g,"")}
+D.overview=cs(P).map(function(c){var v=c.getAttribute("data-card-id");if(v){U[v]=1;return v}var b=c.id||"overview-"+slug(ttl(c)),n=1;v=b;if(!c.id){while(U[v]){n++;v=b+"-"+n}}U[v]=1;c.setAttribute("data-card-id",v);return v});
+function lo(){try{var o=JSON.parse(localStorage.getItem(K)||"{}");return o&&typeof o==="object"&&!Array.isArray(o)?o:{}}catch(e){return{}}}
+function so(o){try{localStorage.setItem(K,JSON.stringify(o||{}))}catch(e){}}
+function ap(st){var C=cs(P);if(!C.length)return[];var H={},S={},F=[];C.forEach(function(c){H[c.getAttribute("data-card-id")]=c});var W=st&&Array.isArray(st.overview)?st.overview:[];W.concat(D.overview).forEach(function(id){if(H[id]&&!S[id]){S[id]=1;F.push(id)}});var pa=C[0].parentElement;if(pa&&C.every(function(c){return c.parentElement===pa})&&pa.children.length===C.length)F.forEach(function(id){pa.appendChild(H[id])});F.forEach(function(id,i){var c=H[id],t=c.querySelector(".card-title");c.setAttribute("data-order",String(i+1));if(!t)return;var b=t.querySelector(".card-num");if(!b){b=document.createElement("span");b.className="card-num";t.insertBefore(b,t.firstChild)}b.textContent=String(i+1)});return F}
+ap(lo());
+var OV=document.getElementById("cardOrderOverlay"),L=document.getElementById("cardOrderList"),TL=document.getElementById("cardOrderTabName");
+function rl(){if(!L)return;var C=cs(P);L.innerHTML=C.map(function(c,i){var id=c.getAttribute("data-card-id"),t=eh(ttl(c));return'<li class="co-item" data-card-id="'+id+'"><span class="card-num">'+(i+1)+'</span><span class="co-title">'+t+'</span><span class="co-btns"><button type="button" class="co-move" data-dir="-1" aria-label="'+t+' 위로"'+(i===0?" disabled":"")+'>▲</button><button type="button" class="co-move" data-dir="1" aria-label="'+t+' 아래로"'+(i===C.length-1?" disabled":"")+'>▼</button></span></li>'}).join("")}
+function ts(m){var el=document.getElementById("toast");if(!el)return;el.textContent=m;el.classList.add("show");clearTimeout(tt);tt=setTimeout(function(){el.classList.remove("show")},2200)}
+function op(){if(!OV)return;rl();if(TL)TL.textContent="요약 탭";OV.classList.add("open")}
+function cl(){if(OV)OV.classList.remove("open")}
+var ob=document.getElementById("cardOrderBtn");
+if(ob){ob.addEventListener("click",op);var ac=document.querySelector(".panel.active");ob.style.display=ac&&ac.id==="panel-overview"?"":"none"}
+var cb=document.getElementById("cardOrderClose");if(cb)cb.addEventListener("click",cl);
+var db=document.getElementById("cardOrderDone");if(db)db.addEventListener("click",cl);
+if(OV)OV.addEventListener("click",function(e){if(e.target===OV)cl()});
+if(L)L.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest(".co-move"):null;if(!b||b.disabled)return;var r=b.closest(".co-item");if(!r)return;var o=cs(P).map(function(c){return c.getAttribute("data-card-id")}),id=r.getAttribute("data-card-id"),i=o.indexOf(id),j=i+parseInt(b.getAttribute("data-dir"),10);if(i<0||j<0||j>=o.length)return;o[i]=o[j];o[j]=id;var st=lo();st.overview=o;so(st);ap(st);rl();var nr=L.querySelector('[data-card-id="'+id+'"]');if(nr){nr.classList.add("moved");try{nr.scrollIntoView({block:"nearest"})}catch(x){}}});
+var rb=document.getElementById("cardOrderReset");if(rb)rb.addEventListener("click",function(){try{localStorage.removeItem(K)}catch(e){}ap({});rl();ts("카드 순서를 기본 순서로 되돌렸어요.")});
+})();
