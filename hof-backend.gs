@@ -3,11 +3,12 @@
  *
  * 시트: 던전 슬래시 명예의 전당
  *   ID: 1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI
- *   entries 탭: id | nickname | cls | level | diff | hc | alive | zone | act | score | createdAt
+ *   entries 탭: id | nickname | cls | level | diff | hc | alive | zone | act | score | createdAt | mainWeapon | offhand
+ *   mainWeapon / offhand 열에는 주무기·보조무기 요약 JSON 이 들어간다(옛 기록은 빈 값 → 미등록).
  *
  * API
  *   GET  ?action=list
- *     → { ok:true, entries:[{id,nickname,cls,level,diff,hc,alive,zone,act,score,createdAt}], count }
+ *     → { ok:true, entries:[{id,nickname,cls,level,diff,hc,alive,zone,act,score,createdAt,mainWeapon,offhand}], count }
  *   POST (Content-Type: text/plain; body = JSON)
  *     { action:'submit', code:'DSHOF1.<payload>.<sig>' }   ← 미니앱이 발급한 서명 코드 (필수)
  *     → { ok:true, entry:{...}, rank:N, count }
@@ -20,7 +21,7 @@
 
 var SHEET_ID = '1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI';
 var SHEET_NAME = 'entries';
-var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt'];
+var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand'];
 var CLASSES = ['warrior', 'mage', 'archer'];
 var DIFFS = ['normal', 'nm', 'hell'];
 var DIFF_BONUS = { normal: 0, nm: 300, hell: 800 };
@@ -54,6 +55,24 @@ function hofSignPayload_(b64) {
   var B = hofHash_(b64 + '#' + HOF_SALT, 0x1b873593);
   return hofHex8_(A[0]) + hofHex8_(B[0]);
 }
+/* 주무기/보조무기 요약(코드의 w/o · 1글자 키) 해독·정제 */
+function decodeWpn_(x, isMain) {
+  if (!x || typeof x !== 'object') return null;
+  var name = clean_(x.n, 40);
+  if (!name) return null;
+  var r = Math.round(Number(x.r) || 0); if (!(r >= 0 && r <= 3)) r = 0;
+  var e = Math.round(Number(x.e) || 0); if (e < 0) e = 0; if (e > 100) e = 100;
+  var s = Math.round(Number(x.s) || 0);
+  var opts = [];
+  if (Array.isArray(x.o)) x.o.slice(0, 6).forEach(function (kv) {
+    if (Array.isArray(kv) && kv[0]) opts.push([clean_(kv[0], 12), Number(kv[1]) || 0]);
+  });
+  var k = String(x.k || '').toLowerCase();
+  var kinds = isMain ? ['sword', 'greatsword', 'axe', 'mace', 'spear', 'staff', 'bow'] : ['shield', 'tome', 'orb', 'quiver', 'dagger'];
+  if (kinds.indexOf(k) < 0) k = isMain ? 'sword' : 'shield';
+  return { name: name, rarity: r, enh: e, score: s, base: Number(x.b) || 0, atk: Number(x.a) || 0, def: Number(x.d) || 0, kind: k, opts: opts };
+}
+
 function decodeHofCode_(code) {
   var s = String(code == null ? '' : code).replace(/^\s+|\s+$/g, '');
   var m = s.match(/^DSHOF1\.([A-Za-z0-9\-_]+)\.([0-9a-fA-F]{16})$/);
@@ -78,7 +97,9 @@ function decodeHofCode_(code) {
       alive: o.a === undefined ? true : !!o.a,
       zone: clean_(o.z, 30) || '알 수 없는 구역',
       score: Math.round(Number(o.s) || 0),
-      createdAtMs: Number(o.t) || 0
+      createdAtMs: Number(o.t) || 0,
+      mainWeapon: decodeWpn_(o.w, true),
+      offhand: decodeWpn_(o.o, false)
     };
   } catch (e) { return null; }
 }
@@ -93,8 +114,20 @@ function sheet_() {
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME);
     sh.appendRow(HEADER);
-  } else if (sh.getLastRow() === 0) {
+    return sh;
+  }
+  if (sh.getLastRow() === 0) {
     sh.appendRow(HEADER);
+    return sh;
+  }
+  // 기존 시트에 새 열(예: mainWeapon · offhand) 이 없으면 머리글 줄 끝에 붙인다
+  var lastCol = sh.getLastColumn();
+  var h = lastCol > 0 ? sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (v) { return String(v).trim(); }) : [];
+  for (var i = 0; i < HEADER.length; i++) {
+    if (h.indexOf(HEADER[i]) < 0) {
+      sh.getRange(1, h.length + 1).setValue(HEADER[i]);
+      h.push(HEADER[i]);
+    }
   }
   return sh;
 }
@@ -139,7 +172,13 @@ function readEntries_() {
   var h = v[0].map(function (x) { return String(x); });
   var col = function (n) { return h.indexOf(n); };
   var cId = col('id'), cN = col('nickname'), cC = col('cls'), cL = col('level'), cD = col('diff'),
-      cH = col('hc'), cA = col('alive'), cZ = col('zone'), cAct = col('act'), cS = col('score'), cT = col('createdAt');
+      cH = col('hc'), cA = col('alive'), cZ = col('zone'), cAct = col('act'), cS = col('score'), cT = col('createdAt'),
+      cMW = col('mainWeapon'), cOW = col('offhand');
+  var parseWpn_ = function (raw) {
+    if (raw == null || raw === '') return null;
+    if (typeof raw === 'object') return raw;
+    try { var o = JSON.parse(String(raw)); return (o && typeof o === 'object') ? o : null; } catch (e) { return null; }
+  };
   for (var i = 1; i < v.length; i++) {
     var r = v[i];
     var id = String(r[cId] == null ? '' : r[cId]).trim();
@@ -160,7 +199,9 @@ function readEntries_() {
       zone: String(r[cZ] == null ? '' : r[cZ]),
       act: String(r[cAct] == null ? '' : r[cAct]) || 'act1',
       score: Number(r[cS]) || score_(level, diff, hc, alive),
-      createdAt: String(r[cT] == null ? '' : r[cT])
+      createdAt: String(r[cT] == null ? '' : r[cT]),
+      mainWeapon: cMW >= 0 ? (parseWpn_(r[cMW]) || null) : null,
+      offhand: cOW >= 0 ? (parseWpn_(r[cOW]) || null) : null
     });
   }
   out.sort(cmp_);
@@ -217,9 +258,11 @@ function doPost(e) {
     }
     var createdAt = rowIdx > 0 ? String(v[rowIdx - 1][10] || nowIso_()) : (rec.createdAtMs > 1577836800000 ? Utilities.formatDate(new Date(rec.createdAtMs), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss+09:00") : nowIso_());
     var score = score_(level, diff, hc, alive);
-    var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt];
+    var mainWeapon = rec.mainWeapon || null, offhand = rec.offhand || null;
+    var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt,
+      mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : ''];
     if (rowIdx > 0) {
-      sh.getRange(rowIdx, 1, 1, HEADER.length).setValues([row]);
+      sh.getRange(rowIdx, 1, 1, row.length).setValues([row]);
     } else {
       sh.appendRow(row);
     }
@@ -228,7 +271,7 @@ function doPost(e) {
     for (var k = 0; k < entries.length; k++) { if (entries[k].id === id) { rank = k + 1; break; } }
     return json_({
       ok: true,
-      entry: { id: id, nickname: nickname, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt },
+      entry: { id: id, nickname: nickname, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand },
       rank: rank,
       count: entries.length
     });

@@ -108,6 +108,78 @@ textarea{resize:vertical;line-height:1.45}
   box-shadow:0 3px 12px rgba(255,120,30,.35)}
 .submit:active{transform:scale(.99)}
 .submit:disabled{filter:saturate(.3) brightness(.7);cursor:default}
+/* ---------- 명예의전당 3탭 (레벨 순위 · 주무기 강화 · 보조무기 강화) ---------- */
+.hofTabs{display:flex;gap:4px;padding:8px 10px 0}
+.htab{flex:1 1 0;min-width:0;font-family:inherit;font-size:11px;min-height:38px;padding:5px 4px;border:1px solid var(--line);border-bottom:0;
+  border-radius:4px 4px 0 0;background:#161122;color:#b9adcc;cursor:pointer;white-space:nowrap;letter-spacing:.2px}
+.htab.on{color:var(--gold2);background:#241c33;box-shadow:inset 0 -2px 0 #e8c07a}
+@media (max-width:380px){.htab{font-size:10px;padding:4px 2px}}
+/* 무기 순위 행 */
+.row.wrow{align-items:flex-start;gap:8px;min-height:64px}
+.row.wrow .wname{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12px;line-height:1.25}
+.row.wrow .wname b{font-weight:normal;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtag{display:inline-block;font-size:8px;line-height:1.5;padding:0 4px;border-radius:2px;border:1px solid var(--line);white-space:nowrap}
+.rtag.r0{color:#e6e0d4;border-color:#5c5470}
+.rtag.r1{color:#6fa8ff;border-color:#3b6fbf;background:rgba(59,111,191,.15)}
+.rtag.r2{color:#ffd84a;border-color:#c9a532;background:rgba(201,165,50,.14)}
+.rtag.r3{color:#ff9636;border-color:#e07a24;background:rgba(224,122,36,.16)}
+.row.wrow .wsub{font-size:9px;color:var(--dim);line-height:1.45;margin-top:2px;white-space:normal}
+.row.wrow .wstat{font-size:10.5px;color:#d5d9e8;line-height:1.45;margin-top:2px}
+.row.wrow .wstat b{font-weight:normal;color:var(--gold2)}
+.row.wrow .rt .enh{font-size:14px;font-weight:bold;white-space:nowrap;line-height:1.2}
+.row.wrow .rt .rnm{font-size:9px;letter-spacing:.3px;margin-top:1px}
+.wopts{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.wopt{font-size:9px;line-height:1.5;padding:0 5px;border:1px solid #2e3a55;border-radius:3px;background:#12182a;color:#b9d0ff;white-space:nowrap}
+.badge-miss{display:inline-block;font-size:9px;color:#d08a62;border:1px solid #5a3a28;border-radius:3px;padding:1px 6px;background:#1c120d;white-space:nowrap}
+/* ---------- 무기 강화 이펙트 (20단계 · 5강 단위 색 · 회전 룬 링 · 스파클 · +100 무지개 후광) ---------- */
+.wfx{position:relative;flex:0 0 46px;width:46px;height:46px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:8px;border:1px solid rgba(var(--c),.4);overflow:hidden;
+  background:radial-gradient(circle at 50% 50%,rgba(var(--c),.24),rgba(8,7,12,0) 72%)}
+.wfx.lg{flex:0 0 74px;width:74px;height:74px;border-radius:10px}
+.wfx-ico{position:relative;z-index:3;display:flex;width:70%;height:70%;color:#f4ead6;
+  filter:drop-shadow(0 0 2px rgba(var(--c),.95)) drop-shadow(0 0 5px rgba(var(--c),.55))}
+.wfx-ico svg{width:100%;height:100%;display:block}
+.wfx .wfx-glow,.wfx .wfx-ring,.wfx .wfx-ring2,.wfx .wfx-beam,.wfx .wfx-sp,.wfx .wfx-star,.wfx .wfx-halo{display:none;position:absolute;pointer-events:none}
+.wfx .wfx-glow{display:block;inset:-8%;border-radius:50%;
+  background:radial-gradient(circle,rgba(var(--c),.55) 0,rgba(var(--c),.25) 38%,rgba(0,0,0,0) 70%);animation:wfxPulse 1.5s ease-in-out infinite}
+.wfx.t0 .wfx-glow{opacity:.28;animation:none}
+.wfx.fx-ring .wfx-ring,.wfx.fx-ring2 .wfx-ring2{display:block;inset:-2%;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(var(--c),.95) 0 6%,transparent 6% 12%,rgba(var(--c),.85) 12% 18%,transparent 18% 25%,rgba(var(--c),.9) 25% 31%,transparent 31% 38%,rgba(var(--c),.8) 38% 44%,transparent 44% 50%,rgba(var(--c),.95) 50% 56%,transparent 56% 62%,rgba(var(--c),.85) 62% 68%,transparent 68% 75%,rgba(var(--c),.9) 75% 81%,transparent 81% 88%,rgba(var(--c),.8) 88% 94%,transparent 94% 100%);
+  -webkit-mask:radial-gradient(closest-side,transparent 74%,#000 76% 100%);mask:radial-gradient(closest-side,transparent 74%,#000 76% 100%);
+  animation:wfxSpin 7s linear infinite}
+.wfx.fx-ring2 .wfx-ring2{inset:8%;animation:wfxSpin 4.2s linear infinite reverse;opacity:.85}
+.wfx.fx-sp .wfx-sp{display:block;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;border-radius:50%;background:#fff;
+  box-shadow:10px -8px 0 rgba(var(--c),.95),-9px 7px 0 rgba(var(--c),.9),12px 9px 0 rgba(var(--c),.75),-12px -10px 0 rgba(var(--c),.8);
+  animation:wfxTwinkle 1.8s ease-in-out infinite}
+.wfx.fx-beam .wfx-beam{display:block;left:50%;top:-20%;width:2px;height:140%;transform:translateX(-50%) rotate(35deg);
+  background:linear-gradient(rgba(var(--c),0),rgba(var(--c),.85),rgba(var(--c),0));animation:wfxBeam 1.8s ease-in-out infinite}
+.wfx.fx-star .wfx-star{display:block;inset:0;animation:wfxSpin 3.2s linear infinite}
+.wfx.fx-star .wfx-star::before,.wfx.fx-star .wfx-star::after{content:"";position:absolute;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(var(--c),1)}
+.wfx.fx-star .wfx-star::before{top:5%}
+.wfx.fx-star .wfx-star::after{bottom:5%;width:3px;height:3px;margin-left:-1.5px;background:rgba(var(--c),.95);box-shadow:0 0 5px rgba(var(--c),.9)}
+.wfx.fx-halo{border-color:#ffe08a;box-shadow:0 0 14px rgba(255,224,138,.55)}
+.wfx.fx-halo .wfx-halo{display:block;inset:-6%;border-radius:50%;
+  background:conic-gradient(#ff5a5a,#ffc850,#78f08c,#5ac8ff,#9678ff,#ff78dc,#ff5a5a);
+  -webkit-mask:radial-gradient(closest-side,transparent 64%,#000 66% 100%);mask:radial-gradient(closest-side,transparent 64%,#000 66% 100%);
+  animation:wfxSpin 2.8s linear infinite}
+.wfx.fx-halo .wfx-ico{animation:wfxHue 2.4s linear infinite}
+@keyframes wfxSpin{to{transform:rotate(360deg)}}
+@keyframes wfxPulse{50%{opacity:.55;transform:scale(.9)}}
+@keyframes wfxTwinkle{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes wfxBeam{0%,100%{opacity:.25}50%{opacity:.95}}
+@keyframes wfxHue{to{filter:drop-shadow(0 0 3px #fff) hue-rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.wfx *{animation:none!important}}
+/* 미리보기 무기 스펙 */
+.pvWeapons{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.pvWpn{display:flex;gap:9px;align-items:flex-start;border:1px solid #3a4f5a;border-radius:5px;padding:7px 8px;
+  background:linear-gradient(#101b19,#0b1110);min-width:0}
+.pvWpn.miss{display:block;font-size:10.5px;color:var(--dim);border-style:dashed;padding:6px 8px}
+.pvWpn .pwm{flex:1;min-width:0}
+.pvWpn .pwLabel{font-size:9px;color:#9fe8b0;letter-spacing:.4px}
+.pvWpn .pwName{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px;line-height:1.3;margin-top:1px}
+.pvWpn .pwName b{font-weight:normal}
+.pvWpn .pwStat{font-size:10.5px;color:#c8cddc;margin-top:2px;line-height:1.4}
+.pvWpn .pwStat b{font-weight:normal;color:var(--gold2)}
 .foot{margin-top:12px;font-size:9px;color:var(--dim2);text-align:center;line-height:1.7}
 .foot a{color:#9fb8e8}
 </style>
@@ -117,7 +189,7 @@ textarea{resize:vertical;line-height:1.45}
   <header class="top">
     <div class="ttl">
       <h1>🏆 던전 슬래시 — 명예의 전당</h1>
-      <p>최고 레벨과 하드코어 기록을 겨루는 온라인 순위표 · 레벨 ▸ 난이도(헬&gt;악몽&gt;노말) ▸ 💀 하드코어 순</p>
+      <p>최고 레벨과 하드코어, 주무기·보조무기 강화 기록을 겨루는 온라인 순위표 · 레벨 ▸ 난이도(헬&gt;악몽&gt;노말) ▸ 💀 하드코어 순 · 무기는 강화(+N) ▸ 무기 점수 순</p>
     </div>
     <div class="topBtns">
       <button class="btn" id="btnReload" type="button">↻ 새로고침</button>
@@ -128,6 +200,11 @@ textarea{resize:vertical;line-height:1.45}
   <div class="layout">
     <section class="card" aria-label="명예의 전당 순위">
       <div class="hd"><h2>명예의 전당</h2><span id="countTxt" style="font-size:10px;color:var(--dim)"></span></div>
+      <div class="hofTabs" id="hofTabs" role="tablist" aria-label="명예의 전당 종류">
+        <button class="htab on" type="button" data-htab="level">🏆 레벨 순위</button>
+        <button class="htab" type="button" data-htab="main">⚔️ 주무기 강화</button>
+        <button class="htab" type="button" data-htab="off">🛡️ 보조무기 강화</button>
+      </div>
       <div class="filters" id="filters" role="tablist" aria-label="순위 필터">
         <button class="chip on" type="button" data-filter="all">전체</button>
         <button class="chip hc" type="button" data-filter="hc">💀 하드코어</button>
@@ -152,6 +229,7 @@ textarea{resize:vertical;line-height:1.45}
         <div id="previewBox" class="pvBox hidden" aria-live="polite">
           <div class="pvHead">✅ 서명 확인됨 — 읽기 전용 기록 (아래 「명예의 전당에 등록」을 누르면 순위에 올라가요)</div>
           <div class="pvGrid" id="pvGrid"></div>
+          <div class="pvWeapons" id="pvWeapons"></div>
         </div>
 
         <p class="msg" id="regMsg" role="status"></p>
@@ -179,13 +257,96 @@ textarea{resize:vertical;line-height:1.45}
   var DIFF_RANK = { normal: 0, nm: 1, hell: 2 };
   var DIFF_COLOR = { normal: "#cfd8e8", nm: "#ffd84a", hell: "#ff8a6a" };
 
-  var state = { entries: [], filter: "all", loaded: false, busy: false, highlightId: "" };
+  var state = { entries: [], filter: "all", loaded: false, busy: false, highlightId: "", tab: "level" };
 
   var listEl = document.getElementById("list");
   var stateLine = document.getElementById("stateLine");
   var countTxt = document.getElementById("countTxt");
   var filtersEl = document.getElementById("filters");
+  var hofTabsEl = document.getElementById("hofTabs");
   var regMsg = document.getElementById("regMsg");
+
+  /* ---------- 무기 강화 표시 (미니앱과 같은 21단계 색 · 5강마다 외형/이펙트 진화) ---------- */
+  var TIER_RGB = [[207,226,245],[232,242,255],[111,180,255],[63,224,160],[63,124,255],[200,168,255],[160,92,255],[255,92,224],[255,154,176],[255,154,60],[255,216,74],[255,233,138],[255,74,42],[255,106,26],[79,232,255],[159,255,232],[255,246,200],[143,92,255],[255,159,224],[255,242,176],[255,255,255]];
+  var RAR_NAME = ["일반", "마법", "희귀", "전설"];
+  var RAR_COLOR = ["#e6e0d4", "#6fa8ff", "#ffd84a", "#ff9636"];
+  var AF_NAME = { atk:["공격력",""], hp:["최대 체력",""], crit:["치명타 확률","%"], critd:["치명타 피해","%"], leech:["생명력 흡수","%"], ml:["마나 흡수","%"], aspd:["공격속도","%"], mspd:["이동속도","%"], cdr:["쿨타임 감소","%"], def:["방어력",""], gold:["골드 획득","%"], kb:["넉백",""] };
+  var KINDS_MAIN = ["sword","greatsword","axe","mace","spear","staff","bow"];
+  var KINDS_OFF = ["shield","tome","orb","quiver","dagger"];
+  /* 무기 종류별 픽셀풍 SVG 아이콘 (currentColor 로 등급/이펙트 색을 따라간다) */
+  var KIND_SVG = {
+    sword:'<path d="M26 3 L29 6 L14 21 L11 18 Z"/><path d="M7 16 L16 25 L14.5 26.5 L5.5 17.5 Z"/><path d="M9 22 L4 27 L6 29 L11 24 Z"/>',
+    greatsword:'<path d="M24 2 L30 8 L15 23 L9 17 Z"/><path d="M5 14 L18 27 L16 29 L3 16 Z"/><path d="M8 25 L4 29 L5 31 L9 27 Z"/>',
+    axe:'<path d="M6 26 L24 8 L26 10 L8 28 Z"/><path d="M18 5 Q27 7 28 18 L23 19 Q22 13 16 11 Z"/>',
+    mace:'<path d="M5 26 L19 13 L21 15 L8 28 Z"/><circle cx="22" cy="10" r="5.5"/><circle cx="22" cy="10" r="2.2" fill="#0c0a14" opacity=".45"/>',
+    spear:'<path d="M5 27 L23 9 L25 11 L7 29 Z"/><path d="M28 4 L28 9 L25 12 L22 9 Z"/>',
+    staff:'<path d="M5 28 L20 12 L22 14 L7 30 Z"/><circle cx="23" cy="9" r="4.5"/><circle cx="24.5" cy="7.5" r="1.4" fill="#fff" opacity=".8"/>',
+    bow:'<path d="M8 4 Q24 16 8 28" fill="none" stroke="currentColor" stroke-width="2.6"/><line x1="8" y1="4" x2="8" y2="28" stroke="currentColor" stroke-width="1.3"/><path d="M24 16 L10 16 L13 13.5 M10 16 L13 18.5" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+    shield:'<path d="M16 3 L27 7 Q26 20 16 29 Q6 20 5 7 Z"/><path d="M16 7.5 L23 10 Q22 18.5 16 24 Q10 18.5 9 10 Z" fill="#0c0a14" opacity=".4"/>',
+    tome:'<rect x="6" y="4" width="20" height="24" rx="2"/><rect x="9.5" y="7.5" width="13" height="17" rx="1" fill="#0c0a14" opacity=".45"/><path d="M16 11 L16 21 M12.5 14 L19.5 14" stroke="currentColor" stroke-width="1.6"/>',
+    orb:'<circle cx="16" cy="16" r="9"/><circle cx="13" cy="13" r="3" fill="#fff" opacity=".75"/>',
+    quiver:'<rect x="11" y="10" width="10" height="19" rx="3"/><path d="M13 10 L12 3 M16 10 L16 2 M19 10 L20 3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4 L10 6 M16 3 L16 6 M20 4 L22 6" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+    dagger:'<path d="M25 5 L28 8 L16 20 L13 17 Z"/><path d="M10 16 L17 23 L15.5 24.5 L8.5 17.5 Z"/><path d="M10 22 L6 26 L7 28 L11 24 Z"/>'
+  };
+  function kindSvg(kind){
+    var shape = KIND_SVG[kind] || KIND_SVG.sword;
+    return '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">' + shape + '</svg>';
+  }
+  function fmtNum(v){ v = Number(v) || 0; return String(Math.round(v * 10) / 10); }
+  function optText(k, v){
+    var n = AF_NAME[k];
+    if (!n) return String(k) + " +" + v;
+    var show = (k === "hp" || k === "atk" || k === "def" || k === "critd" || k === "gold") ? Math.round(v) : Math.round(v * 10) / 10;
+    return n[0] + " +" + show + n[1];
+  }
+  function normWpn(x, isMain){
+    if (!x || typeof x !== "object") return null;
+    var name = trimStr(norm(x.n != null ? x.n : x.name)).slice(0, 40);
+    if (!name) return null;
+    var r = Math.round(Number(x.r != null ? x.r : x.rarity) || 0); if (!(r >= 0 && r <= 3)) r = 0;
+    var e = Math.round(Number(x.e != null ? x.e : x.enh) || 0); if (e < 0) e = 0; if (e > 100) e = 100;
+    var s = Math.round(Number(x.s != null ? x.s : x.score) || 0);
+    var opts = [];
+    var raw = (x.o != null ? x.o : x.opts);
+    if (Array.isArray(raw)) raw.slice(0, 6).forEach(function(kv){ if (Array.isArray(kv) && kv[0]) opts.push([String(kv[0]).slice(0, 12), Number(kv[1]) || 0]); });
+    var k = String(x.k || x.kind || "").toLowerCase();
+    if (isMain) { if (KINDS_MAIN.indexOf(k) < 0) k = "sword"; }
+    else { if (KINDS_OFF.indexOf(k) < 0) k = "shield"; }
+    return { name: name, rarity: r, enh: e, score: s,
+      base: Number(x.b != null ? x.b : x.base) || 0,
+      atk: Number(x.a != null ? x.a : x.atk) || 0,
+      def: Number(x.d != null ? x.d : x.def) || 0,
+      kind: k, opts: opts };
+  }
+  function wfxHtml(w, large){
+    var t = Math.min(20, Math.max(0, Math.floor((w.enh || 0) / 5)));
+    var c = TIER_RGB[t] || TIER_RGB[0];
+    var extra = "";
+    if (t >= 2) extra += " fx-sp";
+    if (t >= 13) extra += " fx-ring";
+    if (t >= 18) extra += " fx-ring2";
+    if (t >= 15) extra += " fx-beam";
+    if (t >= 19) extra += " fx-star";
+    if (t >= 20) extra += " fx-halo";
+    return '<span class="wfx t' + t + ' r' + (w.rarity | 0) + (large ? " lg" : "") + extra + '" style="--c:' + c[0] + ',' + c[1] + ',' + c[2] + '">' +
+      '<i class="wfx-glow"></i><i class="wfx-ring"></i><i class="wfx-ring2"></i><i class="wfx-beam"></i><i class="wfx-sp"></i><i class="wfx-star"></i><i class="wfx-halo"></i>' +
+      '<span class="wfx-ico">' + kindSvg(w.kind) + '</span></span>';
+  }
+  function wpnOf(e, tab){ return tab === "main" ? e.mainWeapon : e.offhand; }
+  function wpnCmp(tab){
+    return function(a, b){
+      var A = wpnOf(a, tab), B = wpnOf(b, tab);
+      if (!!A !== !!B) return A ? -1 : 1;
+      if (A && B){
+        if ((B.enh || 0) !== (A.enh || 0)) return (B.enh || 0) - (A.enh || 0);
+        if ((B.score || 0) !== (A.score || 0)) return (B.score || 0) - (A.score || 0);
+        if ((B.atk || 0) !== (A.atk || 0)) return (B.atk || 0) - (A.atk || 0);
+        if ((B.def || 0) !== (A.def || 0)) return (B.def || 0) - (A.def || 0);
+      }
+      if ((b.level || 0) !== (a.level || 0)) return (b.level || 0) - (a.level || 0);
+      return String(a.createdAt).localeCompare(String(b.createdAt));
+    };
+  }
 
   function $(id){ return document.getElementById(id); }
   function el(tag, cls, text){
@@ -219,13 +380,97 @@ textarea{resize:vertical;line-height:1.45}
     return e.cls === f;
   }
 
+  function levelRow(e, rank){
+    var row = el("div", "row" + (rank <= 3 ? " r" + rank : "") + (e.id && e.id === state.highlightId ? " me" : ""));
+    row.appendChild(el("div", "rk", "#" + rank));
+    var mid = el("div", "mid");
+    var nm = el("div", "nm");
+    nm.appendChild(el("b", "", e.nickname || "익명"));
+    nm.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
+    if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
+    nm.appendChild(el("span", "tag " + (e.alive ? "alive" : "dead"), e.alive ? "생존" : "전사"));
+    mid.appendChild(nm);
+    var subTxt = (e.zone || "알 수 없는 구역") + " · " + fmtDate(e.createdAt);
+    mid.appendChild(el("div", "sub", subTxt));
+    row.appendChild(mid);
+    var rt = el("div", "rt");
+    rt.appendChild(el("div", "lv", "Lv " + e.level));
+    var df = el("div", "df", DIFF_NAME[e.diff] || e.diff);
+    df.style.color = DIFF_COLOR[e.diff] || "#cfd8e8";
+    rt.appendChild(df);
+    row.appendChild(rt);
+    return row;
+  }
+
+  function wpnRow(e, rank, tab){
+    var w = wpnOf(e, tab);
+    var row = el("div", "row wrow" + (rank <= 3 ? " r" + rank : "") + (e.id && e.id === state.highlightId ? " me" : ""));
+    row.appendChild(el("div", "rk", "#" + rank));
+    if (!w){
+      var mid0 = el("div", "mid");
+      var nm0 = el("div", "wname");
+      nm0.appendChild(el("b", "", e.nickname || "익명"));
+      nm0.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
+      if (e.hc) nm0.appendChild(el("span", "tag hc", "💀 하드코어"));
+      mid0.appendChild(nm0);
+      mid0.appendChild(el("div", "wsub", "Lv " + e.level + " · " + (e.zone || "알 수 없는 구역") + " · " + (tab === "main" ? "주무기" : "보조무기") + " 미등록"));
+      row.appendChild(mid0);
+      var rt0 = el("div", "rt");
+      rt0.appendChild(el("span", "badge-miss", "미등록"));
+      row.appendChild(rt0);
+      return row;
+    }
+    var t = Math.min(20, Math.max(0, Math.floor((w.enh || 0) / 5)));
+    var wrap = el("span", "wfxWrap");
+    wrap.innerHTML = wfxHtml(w, false);
+    if (wrap.firstChild) row.appendChild(wrap.firstChild);
+    var mid = el("div", "mid");
+    var nm = el("div", "wname");
+    var nb = el("b", "", w.name);
+    nb.style.color = RAR_COLOR[w.rarity] || "";
+    nm.appendChild(nb);
+    var rtg = el("span", "rtag r" + (w.rarity | 0), RAR_NAME[w.rarity] || "일반");
+    nm.appendChild(rtg);
+    if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
+    mid.appendChild(nm);
+    mid.appendChild(el("div", "wsub", (e.nickname || "익명") + " · " + (CLASS_NAME[e.cls] || e.cls) + " · Lv " + e.level + " · " + (DIFF_NAME[e.diff] || e.diff) + " · " + fmtDate(e.createdAt)));
+    var stat = tab === "main" ? ("공격력 " + fmtNum(w.atk)) : ("방어력 " + fmtNum(w.def) + (w.atk ? (" · 공격력 " + fmtNum(w.atk)) : ""));
+    var st = el("div", "wstat");
+    st.innerHTML = "무기 점수 <b>" + w.score + "</b> · " + stat;
+    mid.appendChild(st);
+    if (w.opts && w.opts.length){
+      var ops = el("div", "wopts");
+      w.opts.forEach(function(kv){ ops.appendChild(el("span", "wopt", optText(kv[0], kv[1]))); });
+      mid.appendChild(ops);
+    }
+    row.appendChild(mid);
+    var rt = el("div", "rt");
+    var en = el("div", "enh", "+" + w.enh + "강");
+    en.style.color = "rgb(" + (TIER_RGB[t] || TIER_RGB[0]).join(",") + ")";
+    rt.appendChild(en);
+    var rn = el("div", "rnm", RAR_NAME[w.rarity] || "일반");
+    rn.style.color = RAR_COLOR[w.rarity] || "";
+    rt.appendChild(rn);
+    row.appendChild(rt);
+    return row;
+  }
+
   function renderList(){
     clearNode(listEl);
-    var shown = state.entries.filter(function(e){ return matches(e, state.filter); });
-    countTxt.textContent = "총 " + state.entries.length + "명";
+    var tab = state.tab || "level";
+    var base = state.entries;
+    var ordered = (tab === "level") ? base.slice().sort(cmp) : base.slice().sort(wpnCmp(tab));
+    var shown = ordered.filter(function(e){ return matches(e, state.filter); });
+    if (tab === "level") countTxt.textContent = "총 " + state.entries.length + "명";
+    else {
+      var withW = 0; base.forEach(function(e){ if (wpnOf(e, tab)) withW++; });
+      countTxt.textContent = "무기 " + withW + " / " + base.length + "명";
+    }
     if (!state.loaded) return;
     if (!state.entries.length){
-      listEl.appendChild(el("div", "empty", "아직 명예의 전당이 비어 있어요. 첫 번째 전설이 되어 보세요!"));
+      listEl.appendChild(el("div", "empty", tab === "level" ?
+        "아직 명예의 전당이 비어 있어요. 첫 번째 전설이 되어 보세요!" :
+        "아직 무기 기록이 없어요. 미니앱 명예의 전당에서 「현재 캐릭터 기록」을 남기면 무기 강화 순위가 올라갑니다."));
       return;
     }
     if (!shown.length){
@@ -233,26 +478,8 @@ textarea{resize:vertical;line-height:1.45}
       return;
     }
     shown.forEach(function(e){
-      var rank = state.entries.indexOf(e) + 1;
-      var row = el("div", "row" + (rank <= 3 ? " r" + rank : "") + (e.id && e.id === state.highlightId ? " me" : ""));
-      row.appendChild(el("div", "rk", "#" + rank));
-      var mid = el("div", "mid");
-      var nm = el("div", "nm");
-      nm.appendChild(el("b", "", e.nickname || "익명"));
-      nm.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
-      if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
-      nm.appendChild(el("span", "tag " + (e.alive ? "alive" : "dead"), e.alive ? "생존" : "전사"));
-      mid.appendChild(nm);
-      var subTxt = (e.zone || "알 수 없는 구역") + " · " + fmtDate(e.createdAt);
-      mid.appendChild(el("div", "sub", subTxt));
-      row.appendChild(mid);
-      var rt = el("div", "rt");
-      rt.appendChild(el("div", "lv", "Lv " + e.level));
-      var df = el("div", "df", DIFF_NAME[e.diff] || e.diff);
-      df.style.color = DIFF_COLOR[e.diff] || "#cfd8e8";
-      rt.appendChild(df);
-      row.appendChild(rt);
-      listEl.appendChild(row);
+      var rank = ordered.indexOf(e) + 1;
+      listEl.appendChild(tab === "level" ? levelRow(e, rank) : wpnRow(e, rank, tab));
     });
   }
 
@@ -269,7 +496,9 @@ textarea{resize:vertical;line-height:1.45}
       zone: norm(e.zone),
       act: norm(e.act) || "act1",
       score: Number(e.score) || 0,
-      createdAt: norm(e.createdAt)
+      createdAt: norm(e.createdAt),
+      mainWeapon: normWpn(e.mainWeapon, true),
+      offhand: normWpn(e.offhand, false)
     };
   }
 
@@ -378,7 +607,9 @@ textarea{resize:vertical;line-height:1.45}
         alive: o.a === undefined ? true : !!o.a,
         zone: norm(o.z).slice(0, 30) || "알 수 없는 구역",
         score: Math.round(Number(o.s) || 0),
-        createdAt: Number(o.t) || 0
+        createdAt: Number(o.t) || 0,
+        mainWeapon: normWpn(o.w, true),
+        offhand: normWpn(o.o, false)
       };
     } catch (e) { return { err: BAD_MSG }; }
   }
@@ -389,12 +620,25 @@ textarea{resize:vertical;line-height:1.45}
     return d.getFullYear() + "." + pad2(d.getMonth() + 1) + "." + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
   }
   function pvRow(k, v){ return '<div class="pvRow"><span>' + k + '</span><b>' + v + '</b></div>'; }
+  function wpnPreviewHtml(w, label){
+    if (!w) return '<div class="pvWpn miss">' + label + ' — <b>미등록</b> (옛 기록이거나 미장착)';
+    var stat = label === "주무기" ? ("공격력 " + fmtNum(w.atk)) : ("방어력 " + fmtNum(w.def) + (w.atk ? (" · 공격력 " + fmtNum(w.atk)) : ""));
+    var ops = (w.opts || []).map(function(kv){ return '<span class="wopt">' + escH(optText(kv[0], kv[1])) + '</span>'; }).join("");
+    return '<div class="pvWpn">' + wfxHtml(w, true) +
+      '<div class="pwm"><div class="pwLabel">' + label + ' 강화</div>' +
+      '<div class="pwName"><b style="color:' + (RAR_COLOR[w.rarity] || "") + '">' + escH(w.name) + '</b>' +
+      '<span class="rtag r' + (w.rarity | 0) + '">' + (RAR_NAME[w.rarity] || "일반") + '</span>' +
+      '<span class="wopt">+' + w.enh + '강</span></div>' +
+      '<div class="pwStat">무기 점수 <b>' + w.score + '</b> · ' + stat + '</div>' +
+      (ops ? '<div class="wopts">' + ops + '</div>' : '') +
+      '</div></div>';
+  }
 
   var pending = null;
   function setValid(rec){
     pending = rec || null;
-    var box = $("previewBox"), grid = $("pvGrid"), btn = $("btnSubmit");
-    if (!rec){ box.className = "pvBox hidden"; grid.innerHTML = ""; btn.disabled = true; return; }
+    var box = $("previewBox"), grid = $("pvGrid"), btn = $("btnSubmit"), pvw = $("pvWeapons");
+    if (!rec){ box.className = "pvBox hidden"; grid.innerHTML = ""; if (pvw) pvw.innerHTML = ""; btn.disabled = true; return; }
     box.className = "pvBox";
     grid.innerHTML =
       pvRow("닉네임", escH(rec.nickname)) +
@@ -407,6 +651,7 @@ textarea{resize:vertical;line-height:1.45}
       pvRow("점수", String(rec.score)) +
       pvRow("기록 시각", fmtTs(rec.createdAt)) +
       pvRow("서명", '<span style="color:#8fe0a0">검증 통과</span>');
+    if (pvw) pvw.innerHTML = wpnPreviewHtml(rec.mainWeapon, "주무기") + wpnPreviewHtml(rec.offhand, "보조무기");
     btn.disabled = false;
   }
 
@@ -471,6 +716,13 @@ textarea{resize:vertical;line-height:1.45}
     Array.prototype.forEach.call(filtersEl.querySelectorAll(".chip"), function(c){
       c.classList.toggle("on", c === b);
     });
+    renderList();
+  });
+  if (hofTabsEl) hofTabsEl.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-htab]") : null;
+    if (!b) return;
+    state.tab = b.getAttribute("data-htab") || "level";
+    Array.prototype.forEach.call(hofTabsEl.querySelectorAll(".htab"), function(x){ x.classList.toggle("on", x === b); });
     renderList();
   });
   $("btnReload").addEventListener("click", loadList);
