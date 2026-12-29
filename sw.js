@@ -2,8 +2,9 @@
    - 같은 출처(정적 파일)만 캐시한다. 외부 링크(스트라바 등)는 가로채지 않는다.
    - 페이지 이동: Network-first (온라인이면 최신 index.html, 오프라인이면 캐시)
    - 정적 자원(CSS/JS/아이콘): Network-first (온라인이면 최신 파일 우선, 오프라인이면 캐시)
+   - 자유게시판(board.html)과 GitHub API(api.github.com): 캐시하지 않고 항상 네트워크에서 최신 글을 불러온다.
    - 정적 파일을 수정해 새로 배포하면 CACHE_VERSION을 올려 주세요. */
-const CACHE_VERSION = "strava-analyzer-v19";
+const CACHE_VERSION = "strava-analyzer-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -38,18 +39,26 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
+
+  // 외부 출처(GitHub API의 게시판 글·댓글 등)는 가로채지 않는다 → 항상 네트워크에서 최신 글
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith("/sw.js")) return;
 
+  // 자유게시판(board.html)은 캐시하지 않는다 → 열 때마다 네트워크에서 최신 페이지·글을 불러온다
+  if (url.pathname.endsWith("/board.html")) return;
+
   if (req.mode === "navigate") {
+    const isIndex = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put("./index.html", copy)).catch(() => {});
+          if (isIndex && res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put("./index.html", copy)).catch(() => {});
+          }
           return res;
         })
-        .catch(() => caches.match("./index.html").then((r) => r || caches.match("./")))
+        .catch(() => (isIndex ? caches.match("./index.html").then((r) => r || caches.match("./")) : caches.match(req)))
     );
     return;
   }

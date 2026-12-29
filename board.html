@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>자유게시판 · 스트라바 분석기</title>
+<meta name="theme-color" content="#FC4C02">
+<meta name="description" content="스트라바 분석기 자유게시판 — 불편·오류 제보, 기능요청, 사용 후기를 남겨 주세요.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--ground:#F6F7F9;--card:#FFFFFF;--fill:#F1F3F6;--text:#111214;--quiet:#5F6570;--faint:#8A909A;--key:#111214;--on-key:#FFFFFF;--accent:#FC4C02;--accent-soft:rgb(252 76 2 / .12);--green:#188038;--red:#C5221F;--amber:#B06000;--blue:#1A73E8;--line:rgb(17 18 20 / .10);--notice-bg:#C9390A;--notice-fg:#FFFFFF}
+@media (prefers-color-scheme:dark){:root{--ground:#101114;--card:#1B1D22;--fill:rgb(255 255 255 / .08);--text:#F4F5F7;--quiet:#B4B9C4;--faint:#7E8490;--key:#F4F5F7;--on-key:#111214;--accent:#FF6B2B;--accent-soft:rgb(255 107 43 / .18);--green:#4DD17E;--red:#FF6B6B;--amber:#F5B041;--blue:#6EA8FE;--line:rgb(255 255 255 / .12);--notice-bg:#FF6B2B;--notice-fg:#111214}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--ground);color:var(--text);font-family:Pretendard,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
+body{min-height:100dvh}
+.page{max-width:720px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.back{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--quiet);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.back:active{color:var(--text)}
+.write-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--accent);color:#FFFFFF;font-size:13.5px;font-weight:700;text-decoration:none;white-space:nowrap;box-shadow:0 2px 10px rgb(252 76 2 / .28)}
+.write-btn:active{transform:scale(.97)}
+.board-title{margin:2px 0 0;font-size:26px;line-height:1.2;letter-spacing:-.02em;font-weight:800}
+.guide{margin:8px 0 0;font-size:13px;line-height:1.55;color:var(--quiet)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+.chip{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--quiet);font-family:inherit;font-size:13px;font-weight:600;min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer;transition:background .12s ease-out,color .12s ease-out,transform .12s ease-out}
+.chip:active{transform:scale(.96)}
+.chip.active{background:var(--key);color:var(--on-key);border-color:transparent}
+.compose{margin:12px 0 0;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.compose-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.compose-title{font-size:13px;font-weight:700}
+.compose-sub{font-size:11.5px;color:var(--faint)}
+.compose-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.compose-chip{display:flex;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:4px 6px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--text);font-size:12.5px;font-weight:700;text-decoration:none;text-align:center;line-height:1.25}
+.compose-chip .plus{color:var(--accent);font-weight:800}
+.compose-chip:active{background:var(--fill)}
+.list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 2px 8px}
+.list-count{font-size:12.5px;font-weight:700;color:var(--quiet)}
+.refresh-btn{appearance:none;border:0;background:transparent;color:var(--accent);font-family:inherit;font-size:12.5px;font-weight:700;min-height:40px;padding:0 8px;border-radius:10px;cursor:pointer}
+.refresh-btn:active{background:var(--fill)}
+.state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:34px 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;text-align:center}
+.state[hidden]{display:none}
+.spinner{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--fill);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.state-title{font-size:14px;font-weight:700;color:var(--text)}
+.state-msg{font-size:12.5px;line-height:1.5;color:var(--quiet)}
+.retry-btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);font-family:inherit;font-weight:700;font-size:12.5px;min-height:40px;padding:0 16px;border-radius:12px;cursor:pointer;margin-top:4px}
+.retry-btn:active{background:var(--fill)}
+.post-list{display:flex;flex-direction:column;gap:8px}
+.post{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.post-head{display:block;width:100%;text-align:left;appearance:none;border:0;background:transparent;font-family:inherit;color:inherit;padding:13px 14px 12px;cursor:pointer;min-height:44px}
+.post-head:active{background:var(--fill)}
+.post-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.post-labels{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.25;white-space:nowrap}
+.badge.notice{background:var(--notice-bg);color:var(--notice-fg)}
+.badge.bug{background:rgb(197 34 31 / .12);color:var(--red)}
+.badge.feat{background:rgb(26 115 232 / .12);color:var(--blue)}
+.badge.free{background:rgb(24 128 56 / .12);color:var(--green)}
+.badge.other{background:var(--fill);color:var(--quiet)}
+.post-comments{font-size:11.5px;color:var(--faint);font-weight:600;white-space:nowrap;flex-shrink:0}
+.post-title{margin:0;font-size:15.5px;font-weight:700;line-height:1.4;letter-spacing:-.01em;color:var(--text);word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.post.open .post-title{display:block;-webkit-line-clamp:unset}
+.post-meta{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--quiet);min-width:0}
+.avatar{width:20px;height:20px;border-radius:50%;flex-shrink:0;background:var(--fill);object-fit:cover}
+.post-author{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.post-dot{color:var(--faint);flex-shrink:0}
+.post-date{white-space:nowrap;flex-shrink:0}
+.post-detail{padding:12px 14px 14px;border-top:1px solid var(--line)}
+.post-detail[hidden]{display:none}
+.post-body{margin:0;font-size:13.5px;line-height:1.65;color:var(--text);white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.post-body.empty{color:var(--faint)}
+.post-open{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:14px;border-radius:12px;background:var(--key);color:var(--on-key);font-size:13px;font-weight:700;text-decoration:none}
+.post-open:active{opacity:.85}
+.comments{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.comments-title{margin:0;font-size:12px;font-weight:700;color:var(--quiet)}
+.comment{background:var(--fill);border-radius:12px;padding:10px 12px}
+.comment-head{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--quiet);margin-bottom:5px;min-width:0}
+.comment-author{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comment-body{font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;color:var(--text)}
+.comment-status{font-size:12.5px;color:var(--faint);padding-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mini-retry{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);font-family:inherit;font-weight:700;font-size:12px;min-height:36px;padding:0 12px;border-radius:10px;cursor:pointer}
+.board-foot{margin:18px 4px 0;font-size:11.5px;line-height:1.5;color:var(--faint);text-align:center}
+@media (min-width:720px){
+  .page{padding-top:28px}
+  .topbar{margin-bottom:18px}
+  .post-head{padding:16px 18px 14px}
+  .post-detail{padding:14px 18px 16px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <a class="back" href="./index.html">← 분석기로 돌아가기</a>
+    <a class="write-btn" href="https://github.com/yongjabike/strava-analyzer/issues/new" target="_blank" rel="noopener noreferrer">+ 글쓰기</a>
+  </header>
+  <h1 class="board-title">자유게시판</h1>
+  <p class="guide">누구나 글을 읽을 수 있어요. 새 글·댓글 작성은 GitHub 로그인이 필요해요.</p>
+  <nav class="chips" id="filterChips" aria-label="글 분류 필터">
+    <button type="button" class="chip active" data-filter="전체" aria-pressed="true">전체</button>
+    <button type="button" class="chip" data-filter="공지" aria-pressed="false">공지</button>
+    <button type="button" class="chip" data-filter="불편·오류" aria-pressed="false">불편·오류</button>
+    <button type="button" class="chip" data-filter="기능요청" aria-pressed="false">기능요청</button>
+    <button type="button" class="chip" data-filter="자유" aria-pressed="false">자유</button>
+  </nav>
+  <section class="compose" aria-label="새 글 쓰기">
+    <div class="compose-head"><span class="compose-title">새 글 쓰기</span><span class="compose-sub">GitHub 로그인 필요</span></div>
+    <div class="compose-row">
+      <a class="compose-chip" href="https://github.com/yongjabike/strava-analyzer/issues/new?labels=%EB%B6%88%ED%8E%B8%C2%B7%EC%98%A4%EB%A5%98&amp;title=%5B%EB%B6%88%ED%8E%B8%C2%B7%EC%98%A4%EB%A5%98%5D%20" target="_blank" rel="noopener noreferrer"><span class="plus" aria-hidden="true">+</span>불편·오류 제보</a>
+      <a class="compose-chip" href="https://github.com/yongjabike/strava-analyzer/issues/new?labels=%EA%B8%B0%EB%8A%A5%EC%9A%94%EC%B2%AD&amp;title=%5B%EA%B8%B0%EB%8A%A5%EC%9A%94%EC%B2%AD%5D%20" target="_blank" rel="noopener noreferrer"><span class="plus" aria-hidden="true">+</span>기능 요청</a>
+      <a class="compose-chip" href="https://github.com/yongjabike/strava-analyzer/issues/new?labels=%EC%9E%90%EC%9C%A0&amp;title=%5B%EC%9E%90%EC%9C%A0%5D%20" target="_blank" rel="noopener noreferrer"><span class="plus" aria-hidden="true">+</span>자유 글</a>
+    </div>
+  </section>
+  <div class="list-head">
+    <span class="list-count" id="listCount">글 목록</span>
+    <button type="button" class="refresh-btn" id="refreshBtn">↻ 새로고침</button>
+  </div>
+  <div class="state" id="stateBox" role="status" aria-live="polite"></div>
+  <div class="post-list" id="postList"></div>
+  <p class="board-foot">댓글과 새 글은 GitHub 계정으로 작성돼요. 개인정보(연락처·주소 등)는 남기지 마세요.</p>
+</div>
+<script>
+(function () {
+  "use strict";
+  var REPO_API = "https://api.github.com/repos/yongjabike/strava-analyzer";
+  var LIST_URL = REPO_API + "/issues?state=open&per_page=50&sort=created&direction=desc";
+  var FILTERS = ["전체", "공지", "불편·오류", "기능요청", "자유"];
+  var state = { posts: [], filter: "전체", loading: false };
+
+  var stateBox = document.getElementById("stateBox");
+  var postList = document.getElementById("postList");
+  var listCount = document.getElementById("listCount");
+  var chipsWrap = document.getElementById("filterChips");
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function safeHref(u, prefix) {
+    return (typeof u === "string" && u.indexOf(prefix) === 0) ? u : null;
+  }
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  function fmtDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.getFullYear() + "." + pad2(d.getMonth() + 1) + "." + pad2(d.getDate());
+  }
+  function labelKind(name) {
+    if (name === "공지") return "notice";
+    if (name === "불편·오류") return "bug";
+    if (name === "기능요청") return "feat";
+    if (name === "자유") return "free";
+    return "other";
+  }
+  function categories(post) {
+    var names = (post.labels || []).map(function (l) { return l && l.name; });
+    var hit = names.filter(function (n) { return FILTERS.indexOf(n) > 0; });
+    return hit.length ? hit : ["자유"];
+  }
+  function makeBadge(name, kind) {
+    return el("span", "badge " + kind, name);
+  }
+  function makeAvatar(user) {
+    var url = user && safeHref(user.avatar_url, "https://avatars.githubusercontent.com/");
+    if (!url) return null;
+    var img = document.createElement("img");
+    img.className = "avatar";
+    img.src = url;
+    img.alt = "";
+    img.width = 20;
+    img.height = 20;
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", function () { img.style.display = "none"; });
+    return img;
+  }
+
+  function showLoading() {
+    clearNode(stateBox);
+    var sp = el("div", "spinner");
+    sp.setAttribute("aria-hidden", "true");
+    stateBox.appendChild(sp);
+    stateBox.appendChild(el("div", "state-msg", "글을 불러오는 중…"));
+    stateBox.hidden = false;
+  }
+  function showError(msg) {
+    clearNode(stateBox);
+    stateBox.appendChild(el("div", "state-title", "불러오지 못했어요"));
+    stateBox.appendChild(el("div", "state-msg", msg));
+    var btn = el("button", "retry-btn", "다시 시도");
+    btn.type = "button";
+    btn.addEventListener("click", loadPosts);
+    stateBox.appendChild(btn);
+    stateBox.hidden = false;
+  }
+  function showEmpty() {
+    clearNode(stateBox);
+    if (state.filter === "전체") {
+      stateBox.appendChild(el("div", "state-title", "아직 글이 없어요"));
+      stateBox.appendChild(el("div", "state-msg", "첫 글을 남겨 보세요. 위의 새 글 쓰기 버튼으로 바로 작성할 수 있어요."));
+    } else {
+      stateBox.appendChild(el("div", "state-title", "‘" + state.filter + "’ 글이 아직 없어요"));
+      stateBox.appendChild(el("div", "state-msg", "다른 분류를 눌러 보거나 새 글을 남겨 보세요."));
+    }
+    stateBox.hidden = false;
+  }
+
+  function buildComment(c) {
+    var box = el("div", "comment");
+    var head = el("div", "comment-head");
+    var av = makeAvatar(c.user);
+    if (av) head.appendChild(av);
+    head.appendChild(el("span", "comment-author", (c.user && c.user.login) || "알 수 없음"));
+    head.appendChild(el("span", "post-dot", "·"));
+    head.appendChild(el("span", "post-date", fmtDate(c.created_at)));
+    box.appendChild(head);
+    var bodyText = (typeof c.body === "string" ? c.body.trim() : "");
+    box.appendChild(el("div", "comment-body", bodyText || "(내용 없음)"));
+    return box;
+  }
+
+  function loadComments(post, detail) {
+    var wrap = detail.querySelector(".comments");
+    var status = detail.querySelector(".comment-status");
+    if (!wrap || !status) return;
+    if (post._commentsLoaded) return;
+    if (!post.comments) {
+      post._commentsLoaded = true;
+      clearNode(status);
+      status.appendChild(el("span", null, "아직 댓글이 없어요. 첫 댓글을 남겨 보세요."));
+      return;
+    }
+    var url = safeHref(post.comments_url, REPO_API + "/");
+    if (!url) {
+      status.textContent = "댓글 주소를 확인할 수 없어요.";
+      return;
+    }
+    clearNode(status);
+    status.appendChild(el("span", null, "댓글 불러오는 중…"));
+    fetch(url, { headers: { "Accept": "application/vnd.github+json" }, cache: "no-store" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (list) {
+        if (!Array.isArray(list)) throw new Error("bad response");
+        post._commentsLoaded = true;
+        clearNode(status);
+        clearNode(wrap);
+        wrap.hidden = list.length === 0;
+        if (list.length === 0) {
+          status.appendChild(el("span", null, "아직 댓글이 없어요. 첫 댓글을 남겨 보세요."));
+          return;
+        }
+        wrap.appendChild(el("h3", "comments-title", "댓글 " + list.length + "개"));
+        list.forEach(function (c) { wrap.appendChild(buildComment(c)); });
+      })
+      .catch(function () {
+        clearNode(status);
+        status.appendChild(el("span", null, "댓글을 불러오지 못했어요."));
+        var retry = el("button", "mini-retry", "다시 시도");
+        retry.type = "button";
+        retry.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          loadComments(post, detail);
+        });
+        status.appendChild(retry);
+      });
+  }
+
+  function buildPost(post) {
+    var art = el("article", "post");
+    art.dataset.number = String(post.number);
+    var head = el("button", "post-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", "false");
+
+    var top = el("div", "post-top");
+    var labelsWrap = el("div", "post-labels");
+    var labels = post.labels || [];
+    if (labels.length === 0) {
+      labelsWrap.appendChild(makeBadge("자유", "free"));
+    } else {
+      labels.forEach(function (l) {
+        if (!l || !l.name) return;
+        labelsWrap.appendChild(makeBadge(l.name, labelKind(l.name)));
+      });
+    }
+    top.appendChild(labelsWrap);
+    top.appendChild(el("span", "post-comments", "댓글 " + (post.comments || 0)));
+    head.appendChild(top);
+
+    head.appendChild(el("h2", "post-title", post.title || "(제목 없음)"));
+
+    var meta = el("div", "post-meta");
+    var av = makeAvatar(post.user);
+    if (av) meta.appendChild(av);
+    meta.appendChild(el("span", "post-author", (post.user && post.user.login) || "알 수 없음"));
+    meta.appendChild(el("span", "post-dot", "·"));
+    meta.appendChild(el("span", "post-date", fmtDate(post.created_at)));
+    head.appendChild(meta);
+
+    var detail = el("div", "post-detail");
+    detail.hidden = true;
+
+    var bodyText = (typeof post.body === "string" ? post.body.trim() : "");
+    var body = el("p", "post-body" + (bodyText ? "" : " empty"), bodyText || "본문이 없어요.");
+    detail.appendChild(body);
+
+    var comments = el("div", "comments");
+    comments.hidden = true;
+    detail.appendChild(comments);
+    var status = el("div", "comment-status");
+    detail.appendChild(status);
+
+    var openHref = safeHref(post.html_url, "https://github.com/yongjabike/strava-analyzer/issues/");
+    if (openHref) {
+      var link = el("a", "post-open", "GitHub에서 댓글 달기 →");
+      link.href = openHref;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      detail.appendChild(link);
+    }
+
+    head.addEventListener("click", function () {
+      var open = head.getAttribute("aria-expanded") === "true";
+      head.setAttribute("aria-expanded", open ? "false" : "true");
+      detail.hidden = open;
+      art.classList.toggle("open", !open);
+      if (!open) {
+        loadComments(post, detail);
+        if (head.scrollIntoView) {
+          try { head.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+        }
+      }
+    });
+
+    art.appendChild(head);
+    art.appendChild(detail);
+    return art;
+  }
+
+  function render() {
+    clearNode(postList);
+    var posts = state.posts.filter(function (p) {
+      return state.filter === "전체" || categories(p).indexOf(state.filter) >= 0;
+    });
+    listCount.textContent = state.filter === "전체"
+      ? "글 " + posts.length + "개"
+      : state.filter + " · " + posts.length + "개";
+    if (posts.length === 0) {
+      showEmpty();
+      return;
+    }
+    stateBox.hidden = true;
+    posts.forEach(function (post) { postList.appendChild(buildPost(post)); });
+  }
+
+  function loadPosts() {
+    if (state.loading) return;
+    state.loading = true;
+    clearNode(postList);
+    listCount.textContent = "글 목록";
+    showLoading();
+    fetch(LIST_URL, { headers: { "Accept": "application/vnd.github+json" }, cache: "no-store" })
+      .then(function (res) {
+        if (!res.ok) {
+          var err = new Error("HTTP " + res.status);
+          err.status = res.status;
+          throw err;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!Array.isArray(data)) throw new Error("bad response");
+        state.posts = data
+          .filter(function (it) { return it && !it.pull_request && typeof it.number === "number"; })
+          .sort(function (a, b) {
+            var an = categories(a).indexOf("공지") >= 0 ? 0 : 1;
+            var bn = categories(b).indexOf("공지") >= 0 ? 0 : 1;
+            if (an !== bn) return an - bn;
+            return new Date(b.created_at) - new Date(a.created_at);
+          });
+        state.loading = false;
+        render();
+      })
+      .catch(function (err) {
+        state.loading = false;
+        var msg = "글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+        if (err && err.status === 403) msg = "GitHub 요청 한도에 잠시 걸렸어요. 잠시 후 다시 시도해 주세요.";
+        if (err && err.status === 404) msg = "게시판 저장소를 찾을 수 없어요.";
+        if (typeof navigator !== "undefined" && navigator.onLine === false) msg = "인터넷에 연결되어 있지 않아요. 연결을 확인한 뒤 다시 시도해 주세요.";
+        showError(msg);
+      });
+  }
+
+  chipsWrap.addEventListener("click", function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest(".chip") : null;
+    if (!btn) return;
+    var f = btn.getAttribute("data-filter");
+    if (!f || FILTERS.indexOf(f) < 0) return;
+    state.filter = f;
+    Array.prototype.forEach.call(chipsWrap.querySelectorAll(".chip"), function (c) {
+      var on = c === btn;
+      c.classList.toggle("active", on);
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    render();
+  });
+
+  document.getElementById("refreshBtn").addEventListener("click", loadPosts);
+
+  loadPosts();
+})();
+</script>
+</body>
+</html>
