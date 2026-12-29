@@ -55,10 +55,20 @@ function hofSignPayload_(b64) {
   var B = hofHash_(b64 + '#' + HOF_SALT, 0x1b873593);
   return hofHex8_(A[0]) + hofHex8_(B[0]);
 }
+/* 무기 이름은 게임의 전설 각인 이름(<왕관> 등)을 살리기 위해 꺾쇠는 지우지 않고 제어문자만 막는다.
+   (hof.html은 textContent/escH 로만 그리므로 안전) */
+function wpnClean_(s, max) {
+  return String(s == null ? '' : s)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
 /* 주무기/보조무기 요약(코드의 w/o · 1글자 키) 해독·정제 */
 function decodeWpn_(x, isMain) {
   if (!x || typeof x !== 'object') return null;
-  var name = clean_(x.n, 40);
+  var name = wpnClean_(x.n, 40);
   if (!name) return null;
   var r = Math.round(Number(x.r) || 0); if (!(r >= 0 && r <= 3)) r = 0;
   var e = Math.round(Number(x.e) || 0); if (e < 0) e = 0; if (e > 100) e = 100;
