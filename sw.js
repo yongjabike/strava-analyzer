@@ -5,7 +5,7 @@
    - 자유게시판(board.html, board-inline.js의 구글 시트 API script.google.com / script.googleusercontent.com): API 응답은 캐시하지 않고 항상 네트워크에서 최신 글을 불러온다.
    - board-inline.js(게시판 탭 인라인 UI)는 정적 자원으로 캐시 대상에 포함한다.
    - 정적 파일을 수정해 새로 배포하면 CACHE_VERSION을 올려 주세요. */
-const CACHE_VERSION = "strava-analyzer-v29";
+const CACHE_VERSION = "strava-analyzer-v30";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -49,8 +49,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith("/sw.js")) return;
 
-  // 자유게시판(board.html)은 캐시하지 않는다 → 열 때마다 네트워크에서 최신 페이지·글을 불러온다
+  // 자유게시판(board.html)·던전 슬래시 명예의 전당(hof.html)은 캐시하지 않는다 → 열 때마다 네트워크에서 최신 페이지·글을 불러온다
   if (url.pathname.endsWith("/board.html")) return;
+  if (url.pathname.endsWith("/hof.html")) return;
 
   if (req.mode === "navigate") {
     const isIndex = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
