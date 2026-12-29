@@ -456,20 +456,7 @@ const cat =cats[rrCatIdx];const rows =cat &&Array.isArray(cat.rows)?cat.rows:[];
 const jumpBtn =$("#rrJumpMyCat");if(jumpBtn &&myInRace){jumpBtn.addEventListener("click",()=>{rrCatIdx =myInRace.catIdx;renderRaceResults();});}
 }
 
-function renderSyncCard(){const sum = $("#syncSummary"); if (!sum) return; const rides = loadRides(); let latest = ""; for (const r of rides) { if (r && r.date && String(r.date) > latest) latest = String(r.date); } const cnt = rides.length; let last = ""; try { last = localStorage.getItem("sa:sync_last") || ""; } catch (e) {} if ($("#syncSub")) $("#syncSub").textContent = cnt ? `기록 ${cnt}건 · 최근 기록 ${latest || "-"}` : "저장된 기록 없음"; sum.innerHTML = `<div class="metric-tile"><div class="k">저장된 내 기록</div><div class="v">${cnt}<span>건</span></div></div><div class="metric-tile"><div class="k">최근 기록 날짜</div><div class="v" style="font-size:14px">${escapeHtml(latest || "-")}</div></div><div class="metric-tile"><div class="k">최근 동기화 병합</div><div class="v" style="font-size:13px">${escapeHtml(last ? last.replace("T", " ").slice(0, 16) : "없음")}</div></div>`;}
-function mergeBackupText(text){let obj; try { obj = JSON.parse(text); } catch (e) { toast("JSON 파일을 읽을 수 없어요."); return; } let data = null; if (obj && typeof obj === "object") { if (obj.data && typeof obj.data === "object") data = obj.data; else if (typeof obj["sa:mode"] === "string" || typeof obj["sa:ride_ids"] === "string" || typeof obj["sa:rides_b0"] === "string") data = obj; } if (!data) { toast("스트라바 분석기 백업 파일이 아니에요."); return; }
- const incoming = []; const seenIn = new Set(); const pushR = (r) => { if (r && r.id && !seenIn.has(r.id)) { seenIn.add(r.id); incoming.push(r); } };
- for (const k of Object.keys(data)) { if (/^sa:rides_b/.test(k) || k === "sa:rides_bulk") { try { const arr = JSON.parse(data[k]); if (Array.isArray(arr)) arr.forEach(pushR); } catch (e) {} } }
- for (const k of Object.keys(data)) { if (k.indexOf("sa:ride:") === 0) { try { pushR(JSON.parse(data[k])); } catch (e) {} } }
- const existing = loadRides(); const have = new Set(existing.map((r) => r.id)); let added = 0; const merged = existing.slice(); for (const r of incoming) { if (!have.has(r.id)) { have.add(r.id); merged.push(r); added += 1; } }
- if (added > 0) { try { let i = 0; while (localStorage.getItem("sa:rides_b" + i) !== null) { localStorage.removeItem("sa:rides_b" + i); i += 1; } localStorage.removeItem("sa:rides_bulk"); const delKeys = []; for (let j = 0; j < localStorage.length; j++) { const k = localStorage.key(j); if (k && k.indexOf("sa:ride:") === 0) delKeys.push(k); } delKeys.forEach((k) => localStorage.removeItem(k)); localStorage.removeItem("sa:ride_ids"); const sorted = merged.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))); const chunks = []; let cur = []; let curLen = 2; for (const r of sorted) { const s = JSON.stringify(r); if (cur.length && curLen + s.length + 1 > 42000) { chunks.push(cur); cur = []; curLen = 2; } cur.push(r); curLen += s.length + 1; } if (cur.length) chunks.push(cur); chunks.forEach((c, idx) => localStorage.setItem("sa:rides_b" + idx, JSON.stringify(c))); localStorage.setItem("sa:ride_ids", JSON.stringify(sorted.map((r) => r.id))); localStorage.setItem("sa:mode", "custom"); } catch (e) { toast("병합 저장 중 문제가 생겼어요."); return; } }
- let setAdded = 0; for (const k of Object.keys(data)) { if (k.indexOf("sa:") !== 0 || k === "sa:strava_auth" || /^sa:rides_b/.test(k) || k === "sa:rides_bulk" || k.indexOf("sa:ride:") === 0 || k === "sa:ride_ids" || k === "sa:mode") continue; if (typeof data[k] === "string" && localStorage.getItem(k) === null) { localStorage.setItem(k, data[k]); setAdded += 1; } }
- try { localStorage.setItem("sa:sync_last", new Date().toISOString()); } catch (e) {}
- try { renderAll(); } catch (e) {}
- renderSyncCard();
- toast(added > 0 ? `동기화 완료: 새 기록 ${added}건 추가 · 총 ${loadRides().length}건` + (setAdded ? ` · 설정 ${setAdded}개 채움` : "") : `새로 추가된 기록은 없어요 · 현재 ${loadRides().length}건` + (setAdded ? ` · 설정 ${setAdded}개 채움` : ""));
-}
-function renderAll(){renderInbodyCoach();renderTrainingPlan();renderRaceCalendar();renderRaceResults();renderSyncCard();const mode =getMode();const badge =$("#dataBadge");if(mode ==="sample"){badge.textContent ="예시 데이터";badge.className ="badge";}else{badge.textContent ="내 데이터";badge.className ="badge real";}
+function renderAll(){renderInbodyCoach();renderTrainingPlan();renderRaceCalendar();renderRaceResults();const mode =getMode();const badge =$("#dataBadge");if(mode ==="sample"){badge.textContent ="예시 데이터";badge.className ="badge";}else{badge.textContent ="내 데이터";badge.className ="badge real";}
 const allRides =loadRides();const rides =filterRides(allRides);const periodLabels ={all:"전체 기간 누적","365d":"최근 1년 누적","30d":"월간 누적","7d":"주간 누적",mtb:"MTB 누적",road:"라이딩 누적",indoor:"로라·실내 누적",other:"E-Bike 누적",run:"러닝 누적",trailrun:"트레일런 누적",swim:"수영 누적"};$("#heroPeriodLabel").textContent =periodLabels[activeFilter]||"기간 누적";const totalDist =rides.reduce((s,r)=>s +(r.distKm ||0),0);const totalElev =rides.reduce((s,r)=>s +(r.elevM ||0),0);const totalMin =rides.reduce((s,r)=>s +(r.movingMin ||0),0);const avgSpeed =totalMin >0?totalDist /(totalMin / 60):0;$("#heroCount").textContent =`${rides.length}회`;$("#heroDist").textContent =fmtNum(totalDist,1);$("#heroElev").textContent =`${fmtNum(totalElev)} m`;$("#heroTime").textContent =fmtTime(totalMin);if(activeFilter ==="swim" ||activeFilter ==="run" ||activeFilter ==="trailrun"){const _pSec =totalDist >0 &&totalMin >0 ?(totalMin *60)/(activeFilter ==="swim"?totalDist *10:totalDist):0;const _psT =Math.round(_pSec);if($("#heroSpeedLabel"))$("#heroSpeedLabel").textContent ="평균 페이스";$("#heroSpeed").textContent =_pSec >0 ?`${Math.floor(_psT / 60)}'${String(_psT % 60).padStart(2,"0")}"${activeFilter ==="swim"?"/100m":"/km"}`:"-";}else{if($("#heroSpeedLabel"))$("#heroSpeedLabel").textContent ="평균 속도";$("#heroSpeed").textContent =`${fmtNum(avgSpeed, 1)} km/h`;}const maxHrVal =rides.reduce((m,r)=>Math.max(m,Number(r.maxHr)||0),0);$("#heroMaxHr").textContent =maxHrVal >0?`${Math.round(maxHrVal)} bpm`:"-";const _vi=getVo2Info(rides);if($("#heroVo2"))$("#heroVo2").textContent=_vi.empty?"-":`${_vi.val}`;if($("#heroWkg"))$("#heroWkg").textContent=_vi.empty?"-":`${_vi.wkg.toFixed(2)}`;renderWeeklyChart(rides);renderPowerChart(rides);renderEfficiencyChart(rides);renderVo2Chart(rides);renderPowerCurve(rides);renderRadarChart();renderMetabolism();renderLoadGuide(allRides);renderZones(rides);renderSegSearch();renderBodyMetrics();applyPrefsUI();renderTypes(rides);renderRunPace(rides);renderRideList(rides);renderRankings(allRides);$("#storageNote").textContent =mode ==="sample"
 ?"지금은 화면 확인용 예시 데이터예요. CSV나 GPX 파일을 올리면 내 데이터로 전환돼요."
 :`총 ${allRides.length}건이 기기에 저장되어 있어요.`;}
@@ -753,8 +740,6 @@ editingSegId = null;
 function switchTab(name) {
 $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
 $$(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${name}`));
-const ob = document.getElementById("cardOrderBtn");
-if (ob) ob.style.display = name === "board" ? "none" : "";
 window.scrollTo({ top: 0, behavior: "instant" });
 }
 $$(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
@@ -1078,12 +1063,6 @@ setTimeout(()=>location.reload(),700);
 });
 }
 $("#backupDownloadBtn")?.addEventListener("click", downloadBackup);
-$("#syncExportBtn")?.addEventListener("click", downloadBackup);
-$("#syncImportBtn")?.addEventListener("click", () => { const inp = $("#syncFileInput"); if (inp) { inp.value = ""; inp.click(); } });
-$("#syncFileInput")?.addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; const reader = new FileReader(); reader.onload = () => { mergeBackupText(String(reader.result || "")); }; reader.readAsText(f); e.target.value = ""; });
-
-$("#syncStravaBtn")?.addEventListener("click",()=>{ try { const card = $("#stravaOauthCard"); if(card) card.scrollIntoView({block:"start"}); const btn = [...document.querySelectorAll("#stravaOauthBody button, #stravaOauthCard button")].find((b)=>/새 기록/.test(b.textContent || "")); if(btn){ btn.click(); toast("스트라바 새 기록 동기화를 시작했어요."); } else { toast("스트라바 자동 연동 카드에서 먼저 연결해 주세요."); } } catch(e){ toast("스트라바 동기화를 시작하지 못했어요."); } });
-
 $("#backupRestoreBtn")?.addEventListener("click", ()=>{const inp =$("#backupFileInput");if(inp){inp.value ="";inp.click();}});
 $("#backupFileInput")?.addEventListener("change", (e)=>{
 const f =e.target.files &&e.target.files[0];
@@ -1437,29 +1416,3 @@ renderAll();
   }
 })();
 
-/* 카드 번호·순서 */
-(function(){var K="sa:card_order",TN={overview:"요약",rides:"기록",races:"대회일정",uphill:"구간검색기",import:"불러오기",board:"게시판"},P=Array.prototype.slice.call(document.querySelectorAll(".panel")).filter(function(p){return p.id!=="panel-board"}),D={},U={},tt=0,cp=null;if(!P.length)return;
-function eh(s){return String(s).replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]})}
-function ttl(c){var t=c.querySelector(".card-title"),b=t?t.querySelector(".card-num"):null,s=t?t.textContent:"";if(b)s=s.replace(b.textContent,"");try{s=s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu,"")}catch(e){}s=s.replace(/\s+/g," ").trim();return s||"카드"}
-function pn(p){return p.id.replace("panel-","")}
-function cs(p){return Array.prototype.slice.call(p.querySelectorAll(".card"))}
-function slug(s){return s.replace(/[^0-9A-Za-z가-힣]+/g,"-").replace(/^-+|-+$/g,"")}
-P.forEach(function(p){D[pn(p)]=cs(p).map(function(c){var v=c.getAttribute("data-card-id");if(v){U[v]=1;return v}var b=c.id||pn(p)+"-"+slug(ttl(c)),n=1;v=b;if(!c.id){while(U[v]){n++;v=b+"-"+n}}U[v]=1;c.setAttribute("data-card-id",v);return v})});
-function lo(){try{var o=JSON.parse(localStorage.getItem(K)||"{}");return o&&typeof o==="object"&&!Array.isArray(o)?o:{}}catch(e){return{}}}
-function so(o){try{localStorage.setItem(K,JSON.stringify(o||{}))}catch(e){}}
-function ap(p,st){var n=pn(p),C=cs(p);if(!C.length)return[];var H={},S={},F=[];C.forEach(function(c){H[c.getAttribute("data-card-id")]=c});var W=st&&Array.isArray(st[n])?st[n]:[];W.concat(D[n]).forEach(function(id){if(H[id]&&!S[id]){S[id]=1;F.push(id)}});var pa=C[0].parentElement;if(pa&&C.every(function(c){return c.parentElement===pa})&&pa.children.length===C.length)F.forEach(function(id){pa.appendChild(H[id])});F.forEach(function(id,i){var c=H[id],t=c.querySelector(".card-title");c.setAttribute("data-order",String(i+1));if(!t)return;var b=t.querySelector(".card-num");if(!b){b=document.createElement("span");b.className="card-num";t.insertBefore(b,t.firstChild)}b.textContent=String(i+1)});return F}
-function aa(st){P.forEach(function(p){ap(p,st)})}
-aa(lo());
-var OV=document.getElementById("cardOrderOverlay"),L=document.getElementById("cardOrderList"),TL=document.getElementById("cardOrderTabName");
-function cur(){return document.querySelector(".panel.active")||P[0]}
-function rl(p){if(!L||!p)return;var C=cs(p);L.innerHTML=C.map(function(c,i){var id=c.getAttribute("data-card-id"),t=eh(ttl(c));return'<li class="co-item" data-card-id="'+id+'"><span class="card-num">'+(i+1)+'</span><span class="co-title">'+t+'</span><span class="co-btns"><button type="button" class="co-move" data-dir="-1" aria-label="'+t+' 위로"'+(i===0?" disabled":"")+'>▲</button><button type="button" class="co-move" data-dir="1" aria-label="'+t+' 아래로"'+(i===C.length-1?" disabled":"")+'>▼</button></span></li>'}).join("")}
-function ts(m){var el=document.getElementById("toast");if(!el)return;el.textContent=m;el.classList.add("show");clearTimeout(tt);tt=setTimeout(function(){el.classList.remove("show")},2200)}
-function op(){if(!OV)return;var a=document.querySelector(".panel.active");if(a&&a.id==="panel-board"){ts("게시판 탭은 안내 화면이라 카드 순서를 바꿀 수 없어요.");return}cp=cur();var n=pn(cp);if(TL)TL.textContent=(TN[n]||n)+" 탭";rl(cp);OV.classList.add("open")}
-function cl(){if(OV)OV.classList.remove("open")}
-var ob=document.getElementById("cardOrderBtn");if(ob)ob.addEventListener("click",op);
-var cb=document.getElementById("cardOrderClose");if(cb)cb.addEventListener("click",cl);
-var db=document.getElementById("cardOrderDone");if(db)db.addEventListener("click",cl);
-if(OV)OV.addEventListener("click",function(e){if(e.target===OV)cl()});
-if(L)L.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest(".co-move"):null;if(!b||b.disabled)return;var r=b.closest(".co-item");if(!r)return;var p=cp||cur(),o=cs(p).map(function(c){return c.getAttribute("data-card-id")}),id=r.getAttribute("data-card-id"),i=o.indexOf(id),j=i+parseInt(b.getAttribute("data-dir"),10);if(i<0||j<0||j>=o.length)return;o[i]=o[j];o[j]=id;var st=lo();st[pn(p)]=o;so(st);ap(p,st);rl(p);var nr=L.querySelector('[data-card-id="'+id+'"]');if(nr){nr.classList.add("moved");try{nr.scrollIntoView({block:"nearest"})}catch(x){}}});
-var rb=document.getElementById("cardOrderReset");if(rb)rb.addEventListener("click",function(){try{localStorage.removeItem(K)}catch(e){}aa({});if(cp)rl(cp);ts("카드 순서를 기본 순서로 되돌렸어요.")});
-})();
