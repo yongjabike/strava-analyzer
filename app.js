@@ -576,6 +576,8 @@ editingSegId = null;
 function switchTab(name) {
 $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
 $$(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${name}`));
+const ob = document.getElementById("cardOrderBtn");
+if (ob) ob.style.display = name === "board" ? "none" : "";
 window.scrollTo({ top: 0, behavior: "instant" });
 }
 $$(".tab").forEach((t) => t.addEventListener("click", () => switchTab(t.dataset.tab)));
@@ -1221,7 +1223,7 @@ renderAll();
 })();
 
 /* 카드 번호·순서 */
-(function(){var K="sa:card_order",TN={overview:"요약",rides:"기록",races:"대회일정",uphill:"구간검색기",import:"불러오기"},P=Array.prototype.slice.call(document.querySelectorAll(".panel")),D={},U={},tt=0,cp=null;if(!P.length)return;
+(function(){var K="sa:card_order",TN={overview:"요약",rides:"기록",races:"대회일정",uphill:"구간검색기",import:"불러오기",board:"게시판"},P=Array.prototype.slice.call(document.querySelectorAll(".panel")).filter(function(p){return p.id!=="panel-board"}),D={},U={},tt=0,cp=null;if(!P.length)return;
 function eh(s){return String(s).replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]})}
 function ttl(c){var t=c.querySelector(".card-title"),b=t?t.querySelector(".card-num"):null,s=t?t.textContent:"";if(b)s=s.replace(b.textContent,"");try{s=s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu,"")}catch(e){}s=s.replace(/\s+/g," ").trim();return s||"카드"}
 function pn(p){return p.id.replace("panel-","")}
@@ -1237,7 +1239,7 @@ var OV=document.getElementById("cardOrderOverlay"),L=document.getElementById("ca
 function cur(){return document.querySelector(".panel.active")||P[0]}
 function rl(p){if(!L||!p)return;var C=cs(p);L.innerHTML=C.map(function(c,i){var id=c.getAttribute("data-card-id"),t=eh(ttl(c));return'<li class="co-item" data-card-id="'+id+'"><span class="card-num">'+(i+1)+'</span><span class="co-title">'+t+'</span><span class="co-btns"><button type="button" class="co-move" data-dir="-1" aria-label="'+t+' 위로"'+(i===0?" disabled":"")+'>▲</button><button type="button" class="co-move" data-dir="1" aria-label="'+t+' 아래로"'+(i===C.length-1?" disabled":"")+'>▼</button></span></li>'}).join("")}
 function ts(m){var el=document.getElementById("toast");if(!el)return;el.textContent=m;el.classList.add("show");clearTimeout(tt);tt=setTimeout(function(){el.classList.remove("show")},2200)}
-function op(){if(!OV)return;cp=cur();var n=pn(cp);if(TL)TL.textContent=(TN[n]||n)+" 탭";rl(cp);OV.classList.add("open")}
+function op(){if(!OV)return;var a=document.querySelector(".panel.active");if(a&&a.id==="panel-board"){ts("게시판 탭은 안내 화면이라 카드 순서를 바꿀 수 없어요.");return}cp=cur();var n=pn(cp);if(TL)TL.textContent=(TN[n]||n)+" 탭";rl(cp);OV.classList.add("open")}
 function cl(){if(OV)OV.classList.remove("open")}
 var ob=document.getElementById("cardOrderBtn");if(ob)ob.addEventListener("click",op);
 var cb=document.getElementById("cardOrderClose");if(cb)cb.addEventListener("click",cl);

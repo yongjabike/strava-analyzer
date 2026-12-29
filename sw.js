@@ -4,7 +4,7 @@
    - 정적 자원(CSS/JS/아이콘): Network-first (온라인이면 최신 파일 우선, 오프라인이면 캐시)
    - 자유게시판(board.html)과 GitHub API(api.github.com): 캐시하지 않고 항상 네트워크에서 최신 글을 불러온다.
    - 정적 파일을 수정해 새로 배포하면 CACHE_VERSION을 올려 주세요. */
-const CACHE_VERSION = "strava-analyzer-v20";
+const CACHE_VERSION = "strava-analyzer-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
