@@ -9,11 +9,13 @@
  *   GET  ?action=list
  *     → { ok:true, entries:[{id,nickname,cls,level,diff,hc,alive,zone,act,score,createdAt}], count }
  *   POST (Content-Type: text/plain; body = JSON)
- *     { action:'submit', id?, nickname, cls, level, diff, hc, alive, zone, act }
+ *     { action:'submit', code:'DSHOF1.<payload>.<sig>' }   ← 미니앱이 발급한 서명 코드 (필수)
  *     → { ok:true, entry:{...}, rank:N, count }
+ *   서명 검증: 미니앱·hof.html과 같은 다중 라운드 해시+솔트(64비트 hex)로 DSHOF1 코드를 검증.
+ *   서명이 없거나 변조된 코드·옛 무서명 코드는 거절: '유효한 게임 기록 코드가 아닙니다 (변조/미서명)'
  *
  * 정렬 규칙: 레벨 내림차순 → 난이도(헬>악몽>노말) → 하드코어 우선 → 먼저 기록한 순.
- * 등록 검증: 직업/난이도 화이트리스트, 레벨 1~99, 문자열 길이 제한 및 제어문자/꺾쇠 제거.
+ * 등록 검증: 서명 코드 해독 + 직업/난이도 화이트리스트, 레벨 1~99, 문자열 길이 제한 및 제어문자/꺾쇠 제거.
  */
 
 var SHEET_ID = '1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI';
@@ -23,6 +25,63 @@ var CLASSES = ['warrior', 'mage', 'archer'];
 var DIFFS = ['normal', 'nm', 'hell'];
 var DIFF_BONUS = { normal: 0, nm: 300, hell: 800 };
 var MAX_ROWS = 5000;
+
+/* ---------- DSHOF1 서명 검증 (미니앱·hof.html과 동일한 다중 라운드 해시 + 솔트) ---------- */
+var HOF_SALT = 'DUNGEON-SLASH-HOF-v1:7f3a9c1e:salty#2026!';
+function hofImul_(a, b) {
+  a = a | 0; b = b | 0;
+  var ah = (a >>> 16) & 0xffff, al = a & 0xffff, bh = (b >>> 16) & 0xffff, bl = b & 0xffff;
+  return (al * bl + (((ah * bl + al * bh) << 16) >>> 0)) | 0;
+}
+function hofHash_(str, seed) {
+  var h1 = (0x811c9dc5 ^ seed) >>> 0, h2 = (0x9e3779b9 + seed) >>> 0;
+  for (var round = 0; round < 5; round++) {
+    for (var i = 0; i < str.length; i++) {
+      var c = (str.charCodeAt(i) + round * 131 + i * 7) >>> 0;
+      h1 = (h1 ^ c) >>> 0; h1 = hofImul_(h1, 0x01000193) >>> 0;
+      h1 = ((h1 << 13) | (h1 >>> 19)) >>> 0;
+      h2 = (h2 + hofImul_(c ^ (h1 >>> 7), 0x85ebca6b)) >>> 0;
+      h2 = ((h2 << 7) | (h2 >>> 25)) >>> 0;
+    }
+    h1 = (h1 ^ hofImul_(h2, 0xc2b2ae35)) >>> 0;
+    h2 = (h2 ^ hofImul_(h1, 0x27d4eb2f)) >>> 0;
+  }
+  return [h1 >>> 0, h2 >>> 0];
+}
+function hofHex8_(n) { return ('00000000' + (n >>> 0).toString(16)).slice(-8); }
+function hofSignPayload_(b64) {
+  var A = hofHash_(HOF_SALT + '|' + b64 + '|' + HOF_SALT, 0x51ed270b);
+  var B = hofHash_(b64 + '#' + HOF_SALT, 0x1b873593);
+  return hofHex8_(A[0]) + hofHex8_(B[0]);
+}
+function decodeHofCode_(code) {
+  var s = String(code == null ? '' : code).replace(/^\s+|\s+$/g, '');
+  var m = s.match(/^DSHOF1\.([A-Za-z0-9\-_]+)\.([0-9a-fA-F]{16})$/);
+  if (!m) return null;
+  if (String(m[2]).toLowerCase() !== hofSignPayload_(m[1])) return null;
+  try {
+    var b = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    var json = Utilities.newBlob(Utilities.base64Decode(b)).getDataAsString('UTF-8');
+    var o = JSON.parse(json);
+    if (!o || typeof o !== 'object' || o.v !== 1) return null;
+    var cls = CLASSES.indexOf(String(o.c)) >= 0 ? String(o.c) : '';
+    var lv = Math.round(Number(o.l) || 0);
+    if (!cls || lv < 1 || lv > 99) return null;
+    return {
+      id: clean_(o.i, 40),
+      nickname: clean_(o.n, 16) || '익명',
+      cls: cls,
+      level: lv,
+      diff: DIFFS.indexOf(String(o.d)) >= 0 ? String(o.d) : 'normal',
+      hc: !!o.h,
+      alive: o.a === undefined ? true : !!o.a,
+      zone: clean_(o.z, 30) || '알 수 없는 구역',
+      score: Math.round(Number(o.s) || 0),
+      createdAtMs: Number(o.t) || 0
+    };
+  } catch (e) { return null; }
+}
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -132,18 +191,20 @@ function doPost(e) {
     var action = String(data.action || '');
     if (action !== 'submit') return json_({ ok: false, error: '지원하지 않는 요청입니다.' });
 
-    var nickname = clean_(data.nickname, 16) || '익명';
-    var cls = CLASSES.indexOf(String(data.cls)) >= 0 ? String(data.cls) : '';
-    if (!cls) return json_({ ok: false, error: '직업이 올바르지 않습니다.' });
-    var level = Math.round(Number(data.level));
-    if (!(level >= 1 && level <= 99)) return json_({ ok: false, error: '레벨은 1~99 사이여야 합니다.' });
-    var diff = DIFFS.indexOf(String(data.diff)) >= 0 ? String(data.diff) : '';
-    if (!diff) return json_({ ok: false, error: '난이도가 올바르지 않습니다.' });
-    var hc = toBool_(data.hc);
-    var alive = toBool_(data.alive);
-    var zone = clean_(data.zone, 30) || '알 수 없는 구역';
-    var act = clean_(data.act, 10) || 'act1';
-    var id = clean_(data.id, 40) || ('H' + Date.now() + '-' + Math.floor(Math.random() * 900 + 100));
+    // DSHOF1 서명 코드만 허용 (수기 입력·변조·무서명 차단)
+    if (!data.code) return json_({ ok: false, error: '유효한 게임 기록 코드가 아닙니다 (변조/미서명)' });
+    var rec = decodeHofCode_(data.code);
+    if (!rec) return json_({ ok: false, error: '유효한 게임 기록 코드가 아닙니다 (변조/미서명)' });
+
+    var nickname = clean_(rec.nickname, 16) || '익명';
+    var cls = rec.cls;
+    var level = rec.level;
+    var diff = rec.diff;
+    var hc = rec.hc ? 1 : 0;
+    var alive = rec.alive ? 1 : 0;
+    var zone = rec.zone;
+    var act = 'act1';
+    var id = rec.id || ('H' + Date.now() + '-' + Math.floor(Math.random() * 900 + 100));
 
     var sh = sheet_();
     var v = sh.getDataRange().getValues();
@@ -154,7 +215,7 @@ function doPost(e) {
     if (rowIdx < 0 && v.length >= MAX_ROWS) {
       return json_({ ok: false, error: '명예의 전당이 가득 찼습니다.' });
     }
-    var createdAt = rowIdx > 0 ? String(v[rowIdx - 1][10] || nowIso_()) : nowIso_();
+    var createdAt = rowIdx > 0 ? String(v[rowIdx - 1][10] || nowIso_()) : (rec.createdAtMs > 1577836800000 ? Utilities.formatDate(new Date(rec.createdAtMs), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss+09:00") : nowIso_());
     var score = score_(level, diff, hc, alive);
     var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt];
     if (rowIdx > 0) {
