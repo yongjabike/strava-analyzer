@@ -2,9 +2,10 @@
    - 같은 출처(정적 파일)만 캐시한다. 외부 링크(스트라바 등)는 가로채지 않는다.
    - 페이지 이동: Network-first (온라인이면 최신 index.html, 오프라인이면 캐시)
    - 정적 자원(CSS/JS/아이콘): Network-first (온라인이면 최신 파일 우선, 오프라인이면 캐시)
-   - 자유게시판(board.html)과 구글 시트 API(script.google.com / script.googleusercontent.com): 캐시하지 않고 항상 네트워크에서 최신 글을 불러온다.
+   - 자유게시판(board.html, board-inline.js의 구글 시트 API script.google.com / script.googleusercontent.com): API 응답은 캐시하지 않고 항상 네트워크에서 최신 글을 불러온다.
+   - board-inline.js(게시판 탭 인라인 UI)는 정적 자원으로 캐시 대상에 포함한다.
    - 정적 파일을 수정해 새로 배포하면 CACHE_VERSION을 올려 주세요. */
-const CACHE_VERSION = "strava-analyzer-v22";
+const CACHE_VERSION = "strava-analyzer-v23";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +13,7 @@ const APP_SHELL = [
   "./defaults.js",
   "./app.js",
   "./strava-oauth.js",
+  "./board-inline.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
