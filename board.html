@@ -141,6 +141,13 @@ body{min-height:100dvh}
   .overlay{align-items:center;padding:20px}
   .sheet{border-radius:20px;padding-bottom:20px}
 }
+
+.nick-change,.bin-nick-change{margin-left:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--fill);color:var(--text);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.nick-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--quiet);margin-right:8px;white-space:nowrap}
+.nick-badge[hidden]{display:none}
+.nick-badge-name{color:var(--text)}
+.nick-badge-change{min-height:30px;padding:0 9px;border-radius:999px;border:1px solid var(--line);background:var(--fill);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+.nick-change:read-only,[data-nick-locked]{background:var(--surface-2,rgba(120,120,128,.12))}
 </style>
 </head>
 <body>
@@ -728,6 +735,17 @@ body{min-height:100dvh}
     return box;
   }
 
+
+  /* ── 게시판 닉네임 고정/변경 (sa:board_nick) ── */
+  var NICK_KEY = "sa:board_nick";
+  function getSavedNick() { try { return String(localStorage.getItem(NICK_KEY) || "").trim().slice(0, 20); } catch (e) { return ""; } }
+  function setSavedNick(v) { var t = String(v || "").trim().slice(0, 20); try { if (t) localStorage.setItem(NICK_KEY, t); else localStorage.removeItem(NICK_KEY); } catch (e) {} }
+  function lockNickInput(inp) { if (!inp) return; var saved = getSavedNick(); if (saved) { inp.value = saved; inp.readOnly = true; inp.setAttribute("data-nick-locked", "1"); } else { inp.readOnly = false; inp.removeAttribute("data-nick-locked"); } if (inp._nickBtn) inp._nickBtn.textContent = inp.readOnly ? "변경" : "저장"; }
+  function attachNick(inp) { if (!inp || inp.getAttribute("data-nick-attached")) return; inp.setAttribute("data-nick-attached", "1"); lockNickInput(inp); var b = document.createElement("button"); b.type = "button"; b.className = inp.classList.contains("bin-input") ? "bin-nick-change" : "nick-change"; b.textContent = inp.readOnly ? "변경" : "저장"; b.setAttribute("data-nick-btn", "1"); b.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); if (inp.readOnly) { inp.readOnly = false; inp.removeAttribute("data-nick-locked"); b.textContent = "저장"; try { inp.focus(); if (inp.select) inp.select(); } catch (e) {} } else { var v = String(inp.value || "").trim().slice(0, 20); if (!v) { lockNickInput(inp); return; } setSavedNick(v); inp.value = v; inp.readOnly = true; inp.setAttribute("data-nick-locked", "1"); b.textContent = "변경"; syncNickBadge(); } }); inp._nickBtn = b; if (inp.parentNode) inp.parentNode.appendChild(b); }
+  function saveNickFromInput(inp) { if (!inp) return; var v = String(inp.value || "").trim().slice(0, 20); if (v) setSavedNick(v); lockNickInput(inp); syncNickBadge(); }
+  function syncNickBadge() { var wrap = document.getElementById("nickBadge"); if (!wrap) return; var n = getSavedNick(); wrap.hidden = !n; var nm = wrap.querySelector(".nick-badge-name"); if (nm) nm.textContent = n || ""; }
+  function initNickBadge(btnEl) { var old = document.getElementById("nickBadge"); if (old) old.remove(); var wrap = document.createElement("span"); wrap.id = "nickBadge"; wrap.className = "nick-badge"; wrap.hidden = true; var lab = document.createElement("span"); lab.className = "nick-badge-label"; lab.textContent = "내 닉네임: "; var nm = document.createElement("b"); nm.className = "nick-badge-name"; var btn = document.createElement("button"); btn.type = "button"; btn.className = "nick-badge-change"; btn.textContent = "변경"; btn.addEventListener("click", function () { var inp = document.getElementById("wAuthor") || document.querySelector("[data-nick-attached]"); if (inp) { if (inp.readOnly && inp._nickBtn) { inp._nickBtn.click(); } try { inp.scrollIntoView({ block: "center" }); inp.focus(); if (inp.select) inp.select(); } catch (e) {} } }); wrap.appendChild(lab); wrap.appendChild(nm); wrap.appendChild(btn); if (btnEl && btnEl.parentNode) btnEl.parentNode.insertBefore(wrap, btnEl); syncNickBadge(); }
+
   function buildCommentForm(post) {
     var form = el("form", "comment-form");
     form.setAttribute("novalidate", "");
@@ -742,6 +760,7 @@ body{min-height:100dvh}
     var fa = el("label", "field");
     fa.appendChild(el("span", "field-label", "닉네임 (선택)"));
     fa.appendChild(author);
+    attachNick(author);
     row.appendChild(fa);
 
     var password = el("input", "input");
@@ -797,6 +816,7 @@ body{min-height:100dvh}
         password: trimStr(password.value)
       }).then(function (res) {
         if (!res || !res.ok) throw new Error((res && res.error) || "댓글을 등록하지 못했어요.");
+        saveNickFromInput(author);
         var c = normalizeComment(res.comment);
         var cache = state.comments[post.id];
         if (cache && cache.status === "done") {
@@ -994,6 +1014,8 @@ body{min-height:100dvh}
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && !writeOverlay.hidden) closeWrite();
   });
+  attachNick(wAuthor);
+  initNickBadge(typeof writeBtn !== "undefined" ? writeBtn : document.getElementById("writeBtn"));
   wTitle.addEventListener("input", updateCounters);
   wBody.addEventListener("input", updateCounters);
 
@@ -1017,10 +1039,12 @@ body{min-height:100dvh}
       password: trimStr(wPassword.value)
     }).then(function (res) {
       if (!res || !res.ok) throw new Error((res && res.error) || "글을 등록하지 못했어요.");
+      saveNickFromInput(wAuthor);
       var post = normalizePost(res.post);
       state.posts.push(post);
       state.posts.sort(sortPosts);
       writeForm.reset();
+      lockNickInput(wAuthor);
       updateCounters();
       closeWrite();
       if (state.filter !== "전체" && state.filter !== post.category) {
