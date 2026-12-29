@@ -11,7 +11,9 @@
  *     → { ok:true, entries:[{id,nickname,cls,level,diff,hc,alive,zone,act,score,createdAt,mainWeapon,offhand}], count }
  *   POST (Content-Type: text/plain; body = JSON)
  *     { action:'submit', code:'DSHOF1.<payload>.<sig>' }   ← 미니앱이 발급한 서명 코드 (필수)
- *     → { ok:true, entry:{...}, rank:N, count }
+ *     → { ok:true, entry:{...}, rank:N, count, replaced:N }
+ *     같은 id · 또는 같은 닉네임+직업+하드코어 조합의 이전 내 기록 행은 전부 삭제한 뒤
+ *     레벨+주무기+보조무기를 포함한 최신 1건으로 덮어쓰기 저장한다 (중복 기록 0건 유지).
  *   서명 검증: 미니앱·hof.html과 같은 다중 라운드 해시+솔트(64비트 hex)로 DSHOF1 코드를 검증.
  *   서명이 없거나 변조된 코드·옛 무서명 코드는 거절: '유효한 게임 기록 코드가 아닙니다 (변조/미서명)'
  *
@@ -259,23 +261,36 @@ function doPost(e) {
 
     var sh = sheet_();
     var v = sh.getDataRange().getValues();
-    var rowIdx = -1;
+    // 이전 내 기록 자동 삭제: 같은 id, 또는 같은 닉네임 + 직업 + 하드코어 조합의 기존 행을 모두 찾아 지운다
+    var hdr = (v.length ? v[0] : []).map(function (x) { return String(x).trim(); });
+    var cId = hdr.indexOf('id'), cN = hdr.indexOf('nickname'), cC = hdr.indexOf('cls'), cH = hdr.indexOf('hc'), cT = hdr.indexOf('createdAt');
+    if (cId < 0) cId = 0; if (cN < 0) cN = 1; if (cC < 0) cC = 2; if (cH < 0) cH = 5; if (cT < 0) cT = 10;
+    var nickKey = nickname.toLowerCase();
+    var kill = [], oldCreated = '';
     for (var i = 1; i < v.length; i++) {
-      if (String(v[i][0]) === id) { rowIdx = i + 1; break; }
+      var rid = String(v[i][cId] == null ? '' : v[i][cId]).trim();
+      if (!rid) continue;
+      var rn = String(v[i][cN] == null ? '' : v[i][cN]).trim().toLowerCase();
+      var rc = String(v[i][cC] == null ? '' : v[i][cC]).trim();
+      var rv = v[i][cH];
+      var rh = (rv === true || rv === 1 || String(rv).toLowerCase() === 'true' || String(rv) === '1') ? 1 : 0;
+      if (rid === id || (rn && rn === nickKey && rc === cls && rh === hc)) {
+        kill.push(i + 1);
+        var ct = String(v[i][cT] == null ? '' : v[i][cT]);
+        if (ct && (!oldCreated || ct < oldCreated)) oldCreated = ct;
+      }
     }
-    if (rowIdx < 0 && v.length >= MAX_ROWS) {
+    if (v.length - kill.length >= MAX_ROWS) {
       return json_({ ok: false, error: '명예의 전당이 가득 찼습니다.' });
     }
-    var createdAt = rowIdx > 0 ? String(v[rowIdx - 1][10] || nowIso_()) : (rec.createdAtMs > 1577836800000 ? Utilities.formatDate(new Date(rec.createdAtMs), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss+09:00") : nowIso_());
+    // 아래 행부터 역순 deleteRow — 행이 밀려 인덱스가 어긋나지 않게
+    for (var d = kill.length - 1; d >= 0; d--) sh.deleteRow(kill[d]);
+    var createdAt = oldCreated || (rec.createdAtMs > 1577836800000 ? Utilities.formatDate(new Date(rec.createdAtMs), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss+09:00") : nowIso_());
     var score = score_(level, diff, hc, alive);
     var mainWeapon = rec.mainWeapon || null, offhand = rec.offhand || null;
     var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt,
       mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : ''];
-    if (rowIdx > 0) {
-      sh.getRange(rowIdx, 1, 1, row.length).setValues([row]);
-    } else {
-      sh.appendRow(row);
-    }
+    sh.appendRow(row);
     var entries = readEntries_();
     var rank = 0;
     for (var k = 0; k < entries.length; k++) { if (entries[k].id === id) { rank = k + 1; break; } }
@@ -283,7 +298,8 @@ function doPost(e) {
       ok: true,
       entry: { id: id, nickname: nickname, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand },
       rank: rank,
-      count: entries.length
+      count: entries.length,
+      replaced: kill.length
     });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
