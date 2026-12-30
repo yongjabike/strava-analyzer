@@ -37,7 +37,11 @@
  */
 var SHEET_ID = '1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI';
 var SHEET_NAME = 'entries';
-var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg', 'mainFromBag', 'offFromBag', 'look', 'charName'];
+var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg', 'mainFromBag', 'offFromBag', 'look', 'charName', 'gear'];
+var GEAR_SLOTS = ['helm', 'chest', 'main', 'offhand', 'amulet', 'ringL', 'ringR', 'pants', 'boots'];
+var GEAR_KINDS_MAIN = ['sword', 'greatsword', 'axe', 'mace', 'spear', 'staff', 'bow'];
+var GEAR_KINDS_OFF = ['shield', 'tome', 'orb', 'quiver', 'dagger'];
+var GEAR_OPT_KEYS = ['atk', 'hp', 'crit', 'critd', 'leech', 'ml', 'aspd', 'mspd', 'cdr', 'def', 'gold', 'kb'];
 var CLASSES = ['warrior', 'mage', 'archer'];
 var DIFFS = ['normal', 'nm', 'hell'];
 var DIFF_BONUS = { normal: 0, nm: 300, hell: 800 };
@@ -114,6 +118,40 @@ function decodeLook_(x) {
   return out.length ? out : null;
 }
 
+/* 9부위 착용 장비 요약(g): 압축 코드 [[si, name, rar, enh, score, kind, evo, opts, [atk,def,hp]], ...] → 9칸 배열(미착용 null) */
+function decodeGear_(arr) {
+  if (!Array.isArray(arr)) return null;
+  var out = [null, null, null, null, null, null, null, null, null], any = false;
+  for (var i = 0; i < arr.length && i < 9; i++) {
+    var a = arr[i]; if (!Array.isArray(a) || a.length < 5) continue;
+    var si = Math.round(Number(a[0]) || 0); if (!(si >= 0 && si < GEAR_SLOTS.length)) continue;
+    var name = wpnClean_(a[1], 40); if (!name) continue;
+    var rar = clampInt_(a[2], 0, 3);
+    var enh = clampInt_(a[3], 0, 100);
+    var sc = clampInt_(a[4], 0, 100000000);
+    var slot = GEAR_SLOTS[si];
+    var kind = String(a[5] || '').toLowerCase();
+    if (slot === 'main') { if (GEAR_KINDS_MAIN.indexOf(kind) < 0) kind = 'sword'; }
+    else if (slot === 'offhand') { if (GEAR_KINDS_OFF.indexOf(kind) < 0) kind = 'shield'; }
+    else kind = '';
+    var evo = clampInt_(a[6], 0, 36);
+    var opts = [];
+    if (Array.isArray(a[7])) a[7].slice(0, 6).forEach(function (kv) {
+      if (Array.isArray(kv) && kv[0] && GEAR_OPT_KEYS.indexOf(String(kv[0])) >= 0) opts.push([String(kv[0]), Math.round((Number(kv[1]) || 0) * 10) / 10]);
+    });
+    var stats = {};
+    if (Array.isArray(a[8])) {
+      var sa = Number(a[8][0]) || 0, sd = Number(a[8][1]) || 0, sh = Math.round(Number(a[8][2]) || 0);
+      if (sa) stats.atk = Math.round(sa * 10) / 10;
+      if (sd) stats.def = Math.round(sd * 10) / 10;
+      if (sh) stats.hp = sh;
+    }
+    out[si] = { slot: slot, name: name, rar: rar, enh: enh, score: sc, kind: kind, evo: evo, stats: stats, opts: opts };
+    any = true;
+  }
+  return any ? out : null;
+}
+
 function decodeHofCode_(code) {
   var s = String(code == null ? '' : code).replace(/^\s+|\s+$/g, '');
   var m = s.match(/^DSHOF1\.([A-Za-z0-9\-_]+)\.([0-9a-fA-F]{16})$/);
@@ -147,7 +185,8 @@ function decodeHofCode_(code) {
       maxHitDmg: clampInt_(o.md, 0, 1000000000),
       mainFromBag: o.wb ? 1 : 0,
       offFromBag: o.ob ? 1 : 0,
-      look: decodeLook_(o.lk)
+      look: decodeLook_(o.lk),
+      gear: decodeGear_(o.g)
     };
   } catch (e) { return null; }
 }
@@ -228,7 +267,7 @@ function readEntries_() {
       cH = col('hc'), cA = col('alive'), cZ = col('zone'), cAct = col('act'), cS = col('score'), cT = col('createdAt'),
       cMW = col('mainWeapon'), cOW = col('offhand'),
       cTK = col('totalKills'), cCB = col('bestComboKills'), cMD = col('maxHitDmg'),
-      cMF = col('mainFromBag'), cOF = col('offFromBag'), cLK = col('look'), cNC = col('charName');
+      cMF = col('mainFromBag'), cOF = col('offFromBag'), cLK = col('look'), cNC = col('charName'), cG = col('gear');
   var parseWpn_ = function (raw) {
     if (raw == null || raw === '') return null;
     if (typeof raw === 'object') return raw;
@@ -237,6 +276,11 @@ function readEntries_() {
   var parseLook_ = function (raw) {
     if (raw == null || raw === '') return null;
     if (typeof raw === 'object') return raw;
+    try { var o = JSON.parse(String(raw)); return Array.isArray(o) ? o : null; } catch (e) { return null; }
+  };
+  var parseGear_ = function (raw) {
+    if (raw == null || raw === '') return null;
+    if (typeof raw === 'object') return Array.isArray(raw) ? raw : null;
     try { var o = JSON.parse(String(raw)); return Array.isArray(o) ? o : null; } catch (e) { return null; }
   };
   for (var i = 1; i < v.length; i++) {
@@ -268,7 +312,8 @@ function readEntries_() {
       maxHitDmg: cMD >= 0 ? clampInt_(r[cMD], 0, 1000000000) : 0,
       mainFromBag: cMF >= 0 ? (Number(r[cMF]) ? 1 : 0) : 0,
       offFromBag: cOF >= 0 ? (Number(r[cOF]) ? 1 : 0) : 0,
-      look: cLK >= 0 ? parseLook_(r[cLK]) : null
+      look: cLK >= 0 ? parseLook_(r[cLK]) : null,
+      gear: cG >= 0 ? parseGear_(r[cG]) : null
     });
   }
   out.sort(cmp_);
@@ -364,17 +409,18 @@ function hofSubmit_(data) {
     var totalKills = rec.totalKills || 0, bestComboKills = rec.bestComboKills || 0, maxHitDmg = rec.maxHitDmg || 0;
     var mainFromBag = rec.mainFromBag ? 1 : 0, offFromBag = rec.offFromBag ? 1 : 0;
     var look = rec.look || null;
+    var gear = rec.gear || null;
     var charName = wpnClean_(rec.charName, 14);
     var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt,
       mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : '',
-      totalKills, bestComboKills, maxHitDmg, mainFromBag, offFromBag, look ? JSON.stringify(look) : '', charName];
+      totalKills, bestComboKills, maxHitDmg, mainFromBag, offFromBag, look ? JSON.stringify(look) : '', charName, gear ? JSON.stringify(gear) : ''];
     sh.appendRow(row);
     var entries = readEntries_();
     var rank = 0;
     for (var k = 0; k < entries.length; k++) { if (entries[k].id === id) { rank = k + 1; break; } }
     return json_({
       ok: true,
-      entry: { id: id, nickname: nickname, charName: charName, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg, mainFromBag: mainFromBag, offFromBag: offFromBag, look: look },
+      entry: { id: id, nickname: nickname, charName: charName, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg, mainFromBag: mainFromBag, offFromBag: offFromBag, look: look, gear: gear },
       rank: rank,
       count: entries.length,
       replaced: kill.length

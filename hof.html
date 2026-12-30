@@ -126,10 +126,10 @@ textarea{resize:vertical;line-height:1.45}
 .row.wrow .wname{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12px;line-height:1.25}
 .row.wrow .wname b{font-weight:normal;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rtag{display:inline-block;font-size:8px;line-height:1.5;padding:0 4px;border-radius:2px;border:1px solid var(--line);white-space:nowrap}
-.rtag.r0{color:#e6e0d4;border-color:#5c5470}
-.rtag.r1{color:#6fa8ff;border-color:#3b6fbf;background:rgba(59,111,191,.15)}
-.rtag.r2{color:#ffd84a;border-color:#c9a532;background:rgba(201,165,50,.14)}
-.rtag.r3{color:#ff9636;border-color:#e07a24;background:rgba(224,122,36,.16)}
+.rtag.r0{color:#8a90a2;border-color:#8a90a2;background:rgba(138,144,162,.12)}
+.rtag.r1{color:#4ea0ff;border-color:#4ea0ff;background:rgba(78,160,255,.15)}
+.rtag.r2{color:#f4d03f;border-color:#f4d03f;background:rgba(244,208,63,.14)}
+.rtag.r3{color:#ff8c24;border-color:#ff8c24;background:rgba(255,140,36,.16)}
 .row.wrow .wsub{font-size:9px;color:var(--dim);line-height:1.45;margin-top:2px;white-space:normal}
 .row.wrow .wstat{font-size:10.5px;color:#d5d9e8;line-height:1.45;margin-top:2px}
 .row.wrow .wstat b{font-weight:normal;color:var(--gold2)}
@@ -214,6 +214,27 @@ textarea{resize:vertical;line-height:1.45}
 .dollWrap.row44{width:46px;height:69px}
 .dollWrap.row56{width:54px;height:81px}
 .pvDollBig{flex:0 0 112px;width:112px;height:168px}
+/* ---------- 명예의 전당: 9부위 장비 보기 (등급색 토큰: 일반 #8a90a2 · 마법 #4ea0ff · 희귀 #f4d03f · 전설 #ff8c24) ---------- */
+.hofGearBtn{display:inline-block;margin-top:3px;font:inherit;font-size:10.5px;line-height:1.5;padding:1px 7px;border:1px solid #4a3a6a;border-radius:3px;background:#181228;color:#cfe0ff;cursor:pointer}
+.hofGearBtn:active{transform:scale(.97)}
+.hofGear{margin:2px 0 6px 58px;padding:5px 6px;border:1px solid #2e2540;border-radius:4px;background:rgba(12,9,20,.82)}
+.hofGear.hidden{display:none}
+.hofGearGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+@media (max-width:600px){.hofGearGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.hofGear{margin-left:0}}
+.hofGearSlot{display:flex;align-items:center;gap:4px;min-width:0;padding:2px 3px;border:1px solid #33304a;border-radius:3px;background:rgba(20,16,32,.9)}
+.hofGearSlot.rar0{border-color:#8a90a2}
+.hofGearSlot.rar1{border-color:#4ea0ff}
+.hofGearSlot.rar2{border-color:#f4d03f}
+.hofGearSlot.rar3{border-color:#ff8c24}
+.hofGearSlot.empty{border-style:dashed;border-color:#4a4e5c;color:#8a90a2}
+.hofGearSlot .hdIco{flex:0 0 22px!important;width:22px!important;height:22px!important;border-radius:3px!important}
+.hofGearTxt{display:flex;flex-direction:column;min-width:0;flex:1}
+.hofGearName{font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hofGearSub{font-size:9.5px;line-height:1.2;color:#b9bdd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hofGearEnh{font-size:10px;font-weight:bold;color:#ffe9a8;white-space:nowrap}
+.hofGearOpts{font-size:9.5px;color:#c8cddc;line-height:1.35;margin-top:2px}
+.pvGear{margin-top:8px}
+.pvGear .pvGearT{font-size:10px;color:#9fe8b0;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -269,6 +290,7 @@ textarea{resize:vertical;line-height:1.45}
           <div class="pvDollRow"><div class="pvDollBig"><canvas id="pvDoll" width="112" height="152"></canvas></div><div class="pvDollTxt" id="pvDollTxt"></div></div>
           <div class="pvGrid" id="pvGrid"></div>
           <div class="pvWeapons" id="pvWeapons"></div>
+          <div class="pvGear" id="pvGear"></div>
         </div>
 
         <p class="msg" id="regMsg" role="status"></p>
@@ -309,7 +331,7 @@ textarea{resize:vertical;line-height:1.45}
   /* ---------- 무기 강화 표시 (미니앱과 같은 21단계 색 · 5강마다 외형/이펙트 진화) ---------- */
   var TIER_RGB = [[207,226,245],[232,242,255],[111,180,255],[63,224,160],[63,124,255],[200,168,255],[160,92,255],[255,92,224],[255,154,176],[255,154,60],[255,216,74],[255,233,138],[255,74,42],[255,106,26],[79,232,255],[159,255,232],[255,246,200],[143,92,255],[255,159,224],[255,242,176],[255,255,255]];
   var RAR_NAME = ["일반", "마법", "희귀", "전설"];
-  var RAR_COLOR = ["#e6e0d4", "#6fa8ff", "#ffd84a", "#ff9636"];
+  var RAR_COLOR = ["#8a90a2", "#4ea0ff", "#f4d03f", "#ff8c24"];
   var AF_NAME = { atk:["공격력",""], hp:["최대 체력",""], crit:["치명타 확률","%"], critd:["치명타 피해","%"], leech:["생명력 흡수","%"], ml:["마나 흡수","%"], aspd:["공격속도","%"], mspd:["이동속도","%"], cdr:["쿨타임 감소","%"], def:["방어력",""], gold:["골드 획득","%"], kb:["넉백",""] };
   var KINDS_MAIN = ["sword","greatsword","axe","mace","spear","staff","bow"];
   var KINDS_OFF = ["shield","tome","orb","quiver","dagger"];
@@ -390,10 +412,82 @@ textarea{resize:vertical;line-height:1.45}
     return (e.nickname || "익명") + " · " + cls + " · Lv " + e.level;
   }
   function wpnOf(e, tab){ return tab === "main" ? e.mainWeapon : e.offhand; }
+  /* ---------- 9부위 착용 장비(gear) — 게임 DSHOF1 페이로드의 g(압축) · 시트의 gear(넓은 형식) 모두 지원 ---------- */
+  var GEAR_SLOTS = ["helm","chest","main","offhand","amulet","ringL","ringR","pants","boots"];
+  var GEAR_SLOT_NAME = { helm:"머리", chest:"가슴", main:"주무기", offhand:"보조무기", amulet:"목걸이", ringL:"반지(좌)", ringR:"반지(우)", pants:"바지", boots:"신발" };
+  var GEAR_SLOT_ART = { helm:"helm", chest:"chest", amulet:"amulet", ringL:"ring", ringR:"ring", pants:"pants", boots:"boots" };
+  function normGearWide(arr){
+    if(!Array.isArray(arr)) return null;
+    var out=[null,null,null,null,null,null,null,null,null], any=false;
+    arr.slice(0,9).forEach(function(g,si){
+      if(!g||typeof g!=="object"||!g.name) return;
+      var idx = (g.slot && GEAR_SLOTS.indexOf(g.slot)>=0) ? GEAR_SLOTS.indexOf(g.slot) : si;
+      if(!(idx>=0&&idx<9)) return;
+      var opts=[]; (Array.isArray(g.opts)?g.opts:[]).slice(0,6).forEach(function(kv){ if(Array.isArray(kv)&&kv[0]) opts.push([String(kv[0]).slice(0,12), Number(kv[1])||0]); });
+      var r=Math.round(Number(g.rar)||0); if(!(r>=0&&r<=3)) r=0;
+      var e=Math.max(0,Math.min(100,Math.round(Number(g.enh)||0)));
+      out[idx]={ name: trimStr(norm(g.name)).slice(0,40), rar:r, enh:e, score:Math.round(Number(g.score)||0), kind:String(g.kind||"").toLowerCase(), evo:Math.max(0,Math.min(36,Math.round(Number(g.evo)||0))), opts:opts };
+      any=true;
+    });
+    return any?out:null;
+  }
+  function normGearCode(arr){   // [[si, name, r, e, sc, kind, evo, opts, [atk,def,hp]], ...]
+    if(!Array.isArray(arr)) return null;
+    var wide=[];
+    arr.slice(0,9).forEach(function(a){
+      if(!Array.isArray(a)||a.length<5||!a[1]) return;
+      wide.push({ slot: GEAR_SLOTS[a[0]|0]||"", name:a[1], rar:a[2], enh:a[3], score:a[4], kind:a[5]||"", evo:a[6]||0, opts:Array.isArray(a[7])?a[7]:[] });
+    });
+    return normGearWide(wide);
+  }
+  function gearIcoKey(k, g){
+    if(k==="main"||k==="offhand"){
+      var kind=g.kind||(k==="main"?"sword":"shield");
+      var base=(k==="main"?"w_":"o_")+kind;
+      var t=Math.min(20,Math.max(0,Math.floor((g.enh||0)/5)));
+      if(t>0) return base+"@"+t+"e"+((g.evo|0)||0);
+      return base;
+    }
+    return GEAR_SLOT_ART[k]||"helm";
+  }
+  function gearInnerHtml(gear){
+    var h='<div class="hofGearGrid">', lines=[];
+    GEAR_SLOTS.forEach(function(k,si){
+      var g=gear[si];
+      if(!g){ h+='<div class="hofGearSlot empty"><span class="hofGearTxt"><span class="hofGearName">'+GEAR_SLOT_NAME[k]+'</span><span class="hofGearSub">비어 있음</span></span></div>'; return; }
+      var col=RAR_COLOR[g.rar]||RAR_COLOR[0];
+      var t=Math.min(20,Math.max(0,Math.floor((g.enh||0)/5)));
+      var tc=TIER_RGB[t]||TIER_RGB[0];
+      var key=gearIcoKey(k,g);
+      h+='<div class="hofGearSlot rar'+(g.rar|0)+'">'+
+        '<canvas class="hdIco" width="48" height="48" data-ico="'+escH(key)+'" style="--c:'+tc[0]+','+tc[1]+','+tc[2]+'" aria-label="'+escH(g.name)+'"></canvas>'+
+        '<span class="hofGearTxt"><span class="hofGearName" style="color:'+col+'">'+escH(g.name)+'</span>'+
+        '<span class="hofGearSub">'+GEAR_SLOT_NAME[k]+' · '+(RAR_NAME[g.rar]||"일반")+' · 점수 '+g.score+'</span></span>'+
+        '<span class="hofGearEnh">+'+g.enh+'</span></div>';
+      var ops=(g.opts||[]).map(function(kv){ return optText(kv[0], kv[1]); });
+      lines.push('<div class="hofGearOpts"><b style="color:'+col+'">'+GEAR_SLOT_NAME[k]+' '+escH(g.name)+' +'+g.enh+'강</b> — '+escH(ops.length?ops.join(" · "):"옵션 없음")+'</div>');
+    });
+    return h+'</div>'+lines.join("");
+  }
+  function addGearToggle(row, mid, e){
+    if(!e.gear||!e.gear.some(function(x){ return !!x; })) return null;
+    var btn=el("button", "hofGearBtn", "🎽 장비 9부위 보기 ▾");
+    btn.type="button";
+    mid.appendChild(btn);
+    var box=el("div", "hofGear hidden");
+    btn.addEventListener("click", function(ev){
+      ev.stopPropagation();
+      if(!box._built){ box.innerHTML=gearInnerHtml(e.gear); box._built=true; drawAllIcons(); }
+      var open=box.classList.toggle("hidden")===false;
+      btn.textContent="🎽 장비 9부위 "+(open?"숨기기 ▴":"보기 ▾");
+    });
+    row._gearBox=box;
+    return box;
+  }
   /* ================= 캐릭터 착용 모습 (도트 캔버스 피규어) =================
      cls + mainWeapon/offhand(종류·등급·강화 티어) + look(방어구 등급)만으로 외부 이미지 없이 그린다.
      옛 기록(무기 없음·look 없음)도 직업 기본 모습으로, 등록된 무기와 +5강 단위 티어 오라를 함께 그린다. */
-  var DOLL_RAR_COL = ["#c9cfd9", "#6fa8ff", "#ffd84a", "#ff9636"];
+  var DOLL_RAR_COL = ["#8a90a2", "#4ea0ff", "#f4d03f", "#ff8c24"];
   function dollLookMap(look){
     var m = {};
     if (Array.isArray(look)) look.forEach(function(x){ if (Array.isArray(x) && x.length >= 2) m[x[0] | 0] = { r: x[1] | 0, e: x[2] | 0 }; });
@@ -476,6 +570,7 @@ textarea{resize:vertical;line-height:1.45}
     nm.appendChild(el("span", "tag " + (e.alive ? "alive" : "dead"), e.alive ? "생존" : "전사"));
     mid.appendChild(nm);
     mid.appendChild(el("div", "sub", "Lv " + e.level + " · " + (DIFF_NAME[e.diff] || e.diff) + " · " + (e.zone || "알 수 없는 구역") + " · " + fmtDate(e.createdAt)));
+    addGearToggle(row, mid, e);
     row.appendChild(mid);
     var rt = el("div", "rt");
     rt.appendChild(el("div", "sv" + (v > 0 ? "" : " none"), v > 0 ? (fmtKo(v) + (T.unit ? " " + T.unit : "")) : "미기록"));
@@ -545,6 +640,7 @@ textarea{resize:vertical;line-height:1.45}
     mid.appendChild(nm);
     var subTxt = (e.zone || "알 수 없는 구역") + " · " + fmtDate(e.createdAt);
     mid.appendChild(el("div", "sub", subTxt));
+    addGearToggle(row, mid, e);
     row.appendChild(mid);
     var rt = el("div", "rt");
     rt.appendChild(el("div", "lv", "Lv " + e.level));
@@ -569,6 +665,7 @@ textarea{resize:vertical;line-height:1.45}
       if (e.hc) nm0.appendChild(el("span", "tag hc", "💀 하드코어"));
       mid0.appendChild(nm0);
       mid0.appendChild(el("div", "wsub", "Lv " + e.level + " · " + (e.zone || "알 수 없는 구역") + " · " + (tab === "main" ? "주무기" : "보조무기") + " 미등록"));
+      addGearToggle(row, mid0, e);
       row.appendChild(mid0);
       var rt0 = el("div", "rt");
       rt0.appendChild(el("span", "badge-miss", "미등록"));
@@ -599,6 +696,7 @@ textarea{resize:vertical;line-height:1.45}
       w.opts.forEach(function(kv){ ops.appendChild(el("span", "wopt", optText(kv[0], kv[1]))); });
       mid.appendChild(ops);
     }
+    addGearToggle(row, mid, e);
     row.appendChild(mid);
     var rt = el("div", "rt");
     var en = el("div", "enh", "+" + w.enh + "강");
@@ -638,9 +736,12 @@ textarea{resize:vertical;line-height:1.45}
     }
     shown.forEach(function(e){
       var rank = ordered.indexOf(e) + 1;
-      if (tab === "level") listEl.appendChild(levelRow(e, rank));
-      else if (isStatTab(tab)) listEl.appendChild(statRow(e, rank, tab));
-      else listEl.appendChild(wpnRow(e, rank, tab));
+      var rowEl = null;
+      if (tab === "level") rowEl = levelRow(e, rank);
+      else if (isStatTab(tab)) rowEl = statRow(e, rank, tab);
+      else rowEl = wpnRow(e, rank, tab);
+      listEl.appendChild(rowEl);
+      if (rowEl && rowEl._gearBox) listEl.appendChild(rowEl._gearBox);
     });
     drawAllIcons();
   }
@@ -667,7 +768,8 @@ textarea{resize:vertical;line-height:1.45}
       maxHitDmg: Math.max(0, Math.round(Number(e.maxHitDmg) || 0)),
       mainFromBag: !!e.mainFromBag,
       offFromBag: !!e.offFromBag,
-      look: Array.isArray(e.look) ? e.look : null
+      look: Array.isArray(e.look) ? e.look : null,
+      gear: normGearWide(e.gear)
     };
   }
 
@@ -785,7 +887,8 @@ textarea{resize:vertical;line-height:1.45}
         maxHitDmg: Math.max(0, Math.min(1000000000, Math.round(Number(o.md) || 0))),
         mainFromBag: !!o.wb,
         offFromBag: !!o.ob,
-        look: Array.isArray(o.lk) ? o.lk.slice(0, 7) : null
+        look: Array.isArray(o.lk) ? o.lk.slice(0, 7) : null,
+        gear: normGearCode(o.g)
       };
     } catch (e) { return { err: BAD_MSG }; }
   }
@@ -815,7 +918,7 @@ textarea{resize:vertical;line-height:1.45}
     pending = rec || null;
     var box = $("previewBox"), grid = $("pvGrid"), btn = $("btnSubmit"), pvw = $("pvWeapons");
     var pd = $("pvDoll"), pdt = $("pvDollTxt");
-    if (!rec){ box.className = "pvBox hidden"; grid.innerHTML = ""; if (pvw) pvw.innerHTML = ""; if (pdt) pdt.innerHTML = ""; btn.disabled = true; return; }
+    if (!rec){ box.className = "pvBox hidden"; grid.innerHTML = ""; if (pvw) pvw.innerHTML = ""; if (pdt) pdt.innerHTML = ""; var pvg0 = $("pvGear"); if (pvg0) pvg0.innerHTML = ""; btn.disabled = true; return; }
     box.className = "pvBox";
     if (pd){ try { pd.width = 128; pd.height = 192; drawDoll(pd, rec); } catch (err){} }
     if (pdt){ var ds = dollLookSummary(rec); pdt.innerHTML = "<b>" + escH(ds[0]) + " — 캐릭터 착용 모습</b>" + ds.slice(1).map(escH).join("<br>"); }
@@ -835,6 +938,8 @@ textarea{resize:vertical;line-height:1.45}
       pvRow("기록 시각", fmtTs(rec.createdAt)) +
       pvRow("서명", '<span style="color:#8fe0a0">검증 통과</span>');
     if (pvw) pvw.innerHTML = wpnPreviewHtml(rec.mainWeapon, "주무기") + wpnPreviewHtml(rec.offhand, "보조무기");
+    var pvg = $("pvGear");
+    if (pvg) pvg.innerHTML = (rec.gear && rec.gear.some(function(x){ return !!x; })) ? ('<div class="pvGearT">🎽 착용 장비 9부위</div>' + gearInnerHtml(rec.gear)) : '';
     drawAllIcons();
     btn.disabled = false;
   }
