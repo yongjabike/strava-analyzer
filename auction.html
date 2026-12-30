@@ -369,15 +369,18 @@ canvas.ico.hdIco{display:block;flex:0 0 52px;width:52px;height:52px;padding:2px;
     if (it.slot === "offhand") return (it.kind === "orb" || it.kind === "tome") ? "mage" : it.kind === "quiver" ? "archer" : "warrior";
     return null;
   }
-  /* 게임과 같은 48px HD 장비 아이콘 — ds_art.js(iconCanvas + itemIconKey) · 무기 종류·+5강 티어·진화 외형(evo) 반영 */
+  /* 게임과 같은 48px HD 장비 아이콘 — ds_art.js(iconCanvas + itemIconKey) · 무기 종류·아이템별 외형 변형(#0~4)·+5강 티어·진화 외형(evo) 반영 */
   function aucIconKey(it){
     if (it.slot === "main" || it.slot === "offhand"){
-      var k = (it.slot === "main" ? "w_" : "o_") + it.kind;
+      var v = (typeof iconVariantFor === "function") ? iconVariantFor(it.slot, it.kind, it.name || "") : 0;
+      var k = (it.slot === "main" ? "w_" : "o_") + it.kind + "#" + v;
       var t = Math.min(20, Math.max(0, Math.floor((it.enh || 0) / 5)));
       if (t > 0) return k + "@" + t + "e" + ((it.evo | 0) || 0);
       return k;
     }
-    return (typeof SLOTS !== "undefined" && SLOTS[it.slot]) ? SLOTS[it.slot].icon : "atk";
+    var icon = (typeof SLOTS !== "undefined" && SLOTS[it.slot]) ? SLOTS[it.slot].icon : "atk";
+    var sv = (typeof iconVariantFor === "function") ? iconVariantFor(it.slot, "", it.name || "") : 0;
+    return icon + "#" + sv;
   }
   function itemIconHtml(it){
     var t = Math.min(20, Math.max(0, Math.floor((it.enh || 0) / 5)));
