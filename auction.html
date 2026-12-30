@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07060c">
+<title>🛒 던전 슬래시 — 경매장</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">
+<style>
+:root{
+  --bg:#07060c; --panel:#141021; --panel2:#1b1529; --line:#3a2f50; --line2:#2b2340;
+  --gold:#ffd84a; --gold2:#ffe9a8; --text:#efe2c8; --dim:#9d90b0; --dim2:#6f6582;
+  --green:#4fcf6a; --gray:#b9adc8; --orange:#ff9a3c; --red:#ff5a48; --blue:#6fa8ff; --cyan:#7fe8ff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:"Galmuri11","Pretendard",monospace;font-size:13px;line-height:1.45;
+  -webkit-text-size-adjust:100%}
+body{min-height:100vh;overflow-x:hidden;
+  background:
+   radial-gradient(ellipse 60% 40% at 20% 0%,rgba(255,140,60,.10),transparent 70%),
+   radial-gradient(ellipse 50% 40% at 85% 8%,rgba(120,80,220,.12),transparent 70%),
+   var(--bg)}
+a{color:var(--cyan)}
+.wrap{max-width:1080px;margin:0 auto;padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
+header.top{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+header.top .ttl{flex:1;min-width:200px}
+h1{margin:0;font-size:24px;font-weight:normal;letter-spacing:2px;color:#f4e3bd;
+  text-shadow:0 0 18px rgba(255,150,60,.45),0 3px 0 #301810,0 0 2px #000}
+header.top p{margin:4px 0 0;font-size:10px;color:var(--dim);letter-spacing:.3px}
+.topBtns{display:flex;gap:6px;flex-wrap:wrap}
+.btn{font-family:inherit;font-size:11px;letter-spacing:.3px;min-height:38px;padding:6px 10px;
+  border:1px solid #5a4670;border-radius:4px;background:linear-gradient(#241c38,#171126);color:#e8ddc8;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;text-decoration:none}
+.btn:active{transform:scale(.98)}
+.btn.gold{border-color:var(--gold);background:linear-gradient(#4a3320,#241812);color:var(--gold2)}
+.btn.blue{border-color:#3f6fd8;background:linear-gradient(#1c2748,#101524);color:#bcd6ff}
+.btn.red{border-color:#a63a30;background:linear-gradient(#3a1612,#1c0d0a);color:#ff9a8a}
+.btn:disabled{opacity:.45;cursor:default}
+.card{background:linear-gradient(#161129,#0f0c1a);border:1px solid var(--line);border-radius:6px;
+  box-shadow:0 10px 30px rgba(0,0,0,.45);min-width:0}
+.card .hd{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line2);
+  background:linear-gradient(#221a36,#141022);border-radius:6px 6px 0 0}
+.card .hd h2{margin:0;font-size:13px;font-weight:normal;letter-spacing:1px;color:var(--gold2);flex:1;min-width:0}
+.card .bd{padding:9px 10px}
+.mainTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 10px 0}
+.mtab{min-width:0;font-family:inherit;font-size:12px;min-height:42px;padding:6px 4px;border:1px solid var(--line);border-bottom:0;
+  border-radius:4px 4px 0 0;background:#161122;color:#b9adcc;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtab.on{color:var(--gold2);background:#241c33;box-shadow:inset 0 -2px 0 #e8c07a}
+.tabPane{display:none}
+.tabPane.on{display:block}
+.filters{display:flex;gap:5px;overflow-x:auto;padding:8px 10px 2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;font-family:inherit;font-size:11px;min-height:36px;padding:5px 11px;border-radius:18px;
+  border:1px solid var(--line);background:#1a1428;color:#b9adc8;cursor:pointer;white-space:nowrap}
+.chip.on{border-color:var(--gold);background:linear-gradient(#3a2c18,#1d1610);color:var(--gold2);
+  box-shadow:0 0 6px rgba(255,220,120,.18)}
+.filterRow{display:flex;align-items:center;gap:6px;padding:4px 10px 0;flex-wrap:wrap}
+.filterLbl{font-size:10px;color:var(--dim);flex:0 0 34px}
+select,input[type=text],input[type=number],textarea{width:100%;font-family:inherit;font-size:12px;min-height:38px;padding:7px 8px;
+  border:1px solid var(--line);border-radius:3px;background:#0f0c1a;color:var(--text);outline:none}
+select:focus,textarea:focus,input:focus{border-color:var(--gold)}
+textarea{resize:vertical;line-height:1.45}
+.stateLine{font-size:10px;color:var(--dim);padding:6px 10px 8px}
+.stateLine.err{color:#ff8a7a}
+.list{display:flex;flex-direction:column;gap:6px;padding:6px 10px 10px}
+.lot{display:flex;gap:9px;align-items:flex-start;padding:8px 9px;border:1px solid var(--line2);
+  border-radius:5px;background:linear-gradient(#191327,#12101c);min-width:0}
+.lot .ico{flex:0 0 52px;width:52px;height:52px;border-radius:7px;border:1px solid rgba(var(--c),.42);overflow:hidden;
+  display:flex;align-items:center;justify-content:center;color:#f4ead6;
+  background:radial-gradient(circle at 50% 50%,rgba(var(--c),.24),rgba(8,7,12,0) 72%)}
+.lot .ico svg{width:72%;height:72%;filter:drop-shadow(0 0 2px rgba(var(--c),.9))}
+.lot .ico span{font-size:24px;line-height:1}
+.lot .mid{flex:1;min-width:0}
+.lot .nm{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12.5px;line-height:1.3}
+.lot .nm b{font-weight:normal;word-break:break-all}
+.rtag{display:inline-block;font-size:8.5px;line-height:1.5;padding:0 4px;border-radius:2px;border:1px solid var(--line);white-space:nowrap}
+.rtag.r0{color:#e6e0d4;border-color:#5c5470}
+.rtag.r1{color:#6fa8ff;border-color:#3b6fbf;background:rgba(59,111,191,.15)}
+.rtag.r2{color:#ffd84a;border-color:#c9a532;background:rgba(201,165,50,.14)}
+.rtag.r3{color:#ff9636;border-color:#e07a24;background:rgba(224,122,36,.16)}
+.tag{display:inline-block;font-size:8.5px;line-height:1.5;padding:0 4px;border-radius:2px;border:1px solid var(--line);color:#b9c9e8;white-space:nowrap}
+.tag.warrior{color:#ffc79a;border-color:#7a4a24}
+.tag.mage{color:#c9b0ff;border-color:#5a3f9a}
+.tag.archer{color:#9fe8b0;border-color:#2f6a3a}
+.lot .sub{font-size:10px;color:var(--dim);line-height:1.45;margin-top:2px;word-break:break-all}
+.lot .stats{font-size:10.5px;color:#cfd3e2;line-height:1.5;margin-top:3px}
+.lot .stats b{font-weight:normal;color:var(--gold2)}
+.lot .opts{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.wopt{font-size:9px;line-height:1.5;padding:0 5px;border:1px solid #2e3a55;border-radius:3px;background:#12182a;color:#b9d0ff;white-space:nowrap}
+.lot .rt{flex:0 0 auto;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.lot .price{font-size:14px;color:var(--gold2);white-space:nowrap;line-height:1.2}
+.lot .price small{font-size:9px;color:var(--dim);display:block}
+.lot .enh{font-size:12px;font-weight:bold;white-space:nowrap}
+.lot .buy{font-family:inherit;font-size:12px;min-height:38px;padding:5px 12px;border-radius:4px;cursor:pointer;
+  border:1px solid #ffb45a;background:linear-gradient(#ff9a3c,#c9541a);color:#fff;white-space:nowrap}
+.lot .buy:active{transform:scale(.98)}
+.lot.mine{border-color:#3f4f7a}
+.empty{font-size:11px;color:var(--dim);text-align:center;padding:20px 10px;border:1px dashed var(--line);border-radius:4px;line-height:1.7}
+.msg{font-size:11px;min-height:18px;line-height:1.4;margin:4px 0 8px}
+.msg.ok{color:#8fe0a0}.msg.err{color:#ff8a7a}.msg.info{color:#bcd6ff}.msg.warn{color:#ffd84a}
+.hint{font-size:9.5px;color:var(--dim2);line-height:1.55;margin:2px 0 8px}
+.submit{width:100%;min-height:46px;font-family:inherit;font-size:14px;letter-spacing:.5px;cursor:pointer;
+  border:1px solid #ffb45a;border-radius:6px;background:linear-gradient(#ff9a3c,#c9541a);color:#fff;
+  box-shadow:0 3px 12px rgba(255,120,30,.35)}
+.submit:active{transform:scale(.99)}
+.submit:disabled{filter:saturate(.3) brightness(.7);cursor:default}
+.field{display:block;margin-bottom:8px;min-width:0}
+.field .lbl{display:block;font-size:10px;color:var(--dim);margin-bottom:3px;letter-spacing:.3px}
+.pvBox{border:1px solid #4f8a5a;border-radius:5px;background:linear-gradient(#12241a,#0d1512);padding:8px 9px;margin:6px 0 8px}
+.pvBox.hidden{display:none}
+.pvHead{font-size:11px;color:#9fe8b0;letter-spacing:.3px;margin-bottom:5px}
+.pvItem{display:flex;gap:9px;align-items:center;margin-bottom:6px}
+.pvItem .ico{flex:0 0 54px;width:54px;height:54px;border-radius:8px;border:1px solid rgba(var(--c),.42);display:flex;align-items:center;justify-content:center;color:#f4ead6;
+  background:radial-gradient(circle at 50% 50%,rgba(var(--c),.24),rgba(8,7,12,0) 72%)}
+.pvItem .ico svg{width:72%;height:72%}
+.pvItem .ico span{font-size:24px}
+.pvItem .txt{flex:1;min-width:0}
+.pvItem .nm{font-size:13px;line-height:1.3;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.pvItem .nm b{font-weight:normal}
+.pvGrid{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;margin-top:4px}
+.pvRow{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#c8cddc;border-bottom:1px dotted #2b2340;padding:2px 0;min-width:0}
+.pvRow span:first-child{color:var(--dim);flex:0 0 auto}
+.pvRow b{font-weight:normal;color:var(--gold2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;min-width:0}
+.codeBox{font-size:10px;word-break:break-all;color:#b9c9e8}
+.codeOut{margin-top:8px;border:1px solid #c9a66a;border-radius:5px;background:linear-gradient(#2a2113,#161109);padding:8px 9px}
+.codeOut.hidden{display:none}
+.codeOut .coT{font-size:11px;color:#ffe9b0;margin-bottom:4px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.codeOut .coCode{font-size:10px;word-break:break-all;color:#b9c9e8;background:#0d0b15;border:1px solid #3a2f50;border-radius:3px;padding:5px 6px;margin:4px 0 6px;max-height:86px;overflow:auto;-webkit-user-select:text;user-select:text}
+.copyBtn{width:100%;min-height:44px;font-family:inherit;font-size:13px;border-radius:5px;cursor:pointer;
+  border:1px solid #c9a66a;background:linear-gradient(#4a3320,#241812);color:var(--gold2)}
+.copyBtn:active{transform:scale(.99)}
+.copyBtn.copied{border-color:#4fcf6a;color:#9fe8b0}
+.secT{font-size:11px;color:var(--gold2);letter-spacing:.5px;margin:10px 0 5px;padding-bottom:3px;border-bottom:1px dashed #2b2340}
+.mineRow{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border:1px solid var(--line2);border-radius:4px;background:linear-gradient(#191327,#12101c);margin-bottom:5px;min-width:0}
+.mineRow .mm{flex:1;min-width:0}
+.mineRow .mn{font-size:12px;line-height:1.3;word-break:break-all}
+.mineRow .ms{font-size:10px;color:var(--dim);line-height:1.45;margin-top:1px}
+.mineRow .mb{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.mineRow .mb .btn{min-height:36px;font-size:11px;padding:4px 9px}
+.statusTag{display:inline-block;font-size:9px;line-height:1.5;padding:0 5px;border-radius:2px;border:1px solid var(--line);white-space:nowrap}
+.statusTag.open{color:#9fe8b0;border-color:#2f6a3a}
+.statusTag.sold{color:#ffd84a;border-color:#7a6420}
+.statusTag.settled{color:#7fb8ff;border-color:#3b6fbf}
+.statusTag.cancelled,.statusTag.voided{color:#a9a0b8;border-color:#4a4460}
+.modal{position:fixed;inset:0;z-index:90;background:rgba(4,3,8,.82);display:flex;align-items:center;justify-content:center;padding:12px}
+.modal.hidden{display:none}
+.modal .box{width:100%;max-width:440px;max-height:92vh;overflow:auto;background:linear-gradient(#161129,#0f0c1a);border:1px solid var(--line);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+.modal .mh{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--line2);background:linear-gradient(#221a36,#141022);border-radius:8px 8px 0 0}
+.modal .mh h3{margin:0;font-size:13px;font-weight:normal;color:var(--gold2);flex:1}
+.modal .mbd{padding:10px 11px}
+.nickRow{display:flex;gap:6px;align-items:center;padding:8px 10px 0;flex-wrap:wrap}
+.nickRow label{font-size:10px;color:var(--dim);flex:0 0 auto}
+.nickRow input{flex:1;min-width:120px;min-height:38px}
+.foot{margin-top:12px;font-size:9px;color:var(--dim2);text-align:center;line-height:1.7}
+.foot a{color:#9fb8e8}
+@media (max-width:420px){
+  h1{font-size:20px}
+  .lot .ico{flex-basis:44px;width:44px;height:44px}
+  .lot .price{font-size:13px}
+  .pvGrid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="ttl">
+      <h1>🛒 던전 슬래시 — 경매장</h1>
+      <p>아이템을 골드로 사고팔기 · 판매 수수료 5% · 모든 거래는 서명 코드(DSAUC1 / DSAUCCLAIM1 / DSAUCRETURN1 / DSAUCGOLD1)와 논스(nonce)로 중복 사용·변조를 차단합니다 · 하드코어 캐릭터는 이용 불가</p>
+    </div>
+    <div class="topBtns">
+      <button class="btn" id="btnReload" type="button">↻ 새로고침</button>
+      <a class="btn gold" href="./hof.html">🏆 명예의 전당</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="mainTabs" id="mainTabs" role="tablist" aria-label="경매장 메뉴">
+      <button class="mtab on" type="button" data-mtab="list">🛒 매물 보기</button>
+      <button class="mtab" type="button" data-mtab="sell">📤 판매 등록</button>
+      <button class="mtab" type="button" data-mtab="mine">📦 내 거래·정산</button>
+    </div>
+
+    <!-- ═══ 매물 보기 ═══ -->
+    <div class="tabPane on" id="paneList">
+      <div class="filterRow" style="padding-top:8px">
+        <span class="filterLbl">부위</span>
+      </div>
+      <div class="filters" id="fSlot">
+        <button class="chip on" type="button" data-fslot="all">전체</button>
+        <button class="chip" type="button" data-fslot="main">주무기</button>
+        <button class="chip" type="button" data-fslot="offhand">보조무기</button>
+        <button class="chip" type="button" data-fslot="helm">머리</button>
+        <button class="chip" type="button" data-fslot="chest">가슴</button>
+        <button class="chip" type="button" data-fslot="pants">바지</button>
+        <button class="chip" type="button" data-fslot="boots">신발</button>
+        <button class="chip" type="button" data-fslot="amulet">목걸이</button>
+        <button class="chip" type="button" data-fslot="ring">반지</button>
+      </div>
+      <div class="filterRow">
+        <span class="filterLbl">등급</span>
+      </div>
+      <div class="filters" id="fRar">
+        <button class="chip on" type="button" data-frar="all">전체</button>
+        <button class="chip" type="button" data-frar="0">일반</button>
+        <button class="chip" type="button" data-frar="1">마법</button>
+        <button class="chip" type="button" data-frar="2">희귀</button>
+        <button class="chip" type="button" data-frar="3">전설</button>
+      </div>
+      <div class="filterRow">
+        <span class="filterLbl">직업</span>
+      </div>
+      <div class="filters" id="fCls">
+        <button class="chip on" type="button" data-fcls="all">전체</button>
+        <button class="chip" type="button" data-fcls="warrior">전사</button>
+        <button class="chip" type="button" data-fcls="mage">마법사</button>
+        <button class="chip" type="button" data-fcls="archer">궁수</button>
+      </div>
+      <div class="filterRow" style="padding-bottom:4px">
+        <span class="filterLbl">정렬</span>
+        <select id="fSort" style="flex:1;min-height:36px;width:auto">
+          <option value="new">최신순</option>
+          <option value="low">저가순</option>
+          <option value="high">고가순</option>
+          <option value="score">점수순</option>
+        </select>
+        <span id="countTxt" style="font-size:10px;color:var(--dim)"></span>
+      </div>
+      <div class="stateLine" id="stateLine">불러오는 중…</div>
+      <div class="list" id="list"></div>
+    </div>
+
+    <!-- ═══ 판매 등록 ═══ -->
+    <div class="tabPane" id="paneSell">
+      <div class="bd">
+        <button class="btn gold" id="btnClipReg" type="button" style="width:100%;min-height:48px;font-size:13px">📋 클립보드에서 코드 읽기</button>
+        <p class="hint" style="margin:6px 0 8px">게임 미니앱 <b>가방 → 아이템 상세 → 「🛒 경매장 등록」</b>에서 등록 코드를 복사한 뒤 이 버튼 한 번이면 아이템 확인 → 가격 확인 → 올리기까지 끝나요. 게임에서 「웹 경매장 열어 등록」으로 열면 주소에 담긴 코드가 자동으로 입력됩니다.</p>
+        <label class="field" for="regCode">
+          <span class="lbl">또는 등록 코드 직접 붙여넣기 (DSAUC1.…)</span>
+          <textarea id="regCode" class="input codeBox" rows="3" placeholder="DSAUC1.… 서명이 포함된 경매장 등록 코드"></textarea>
+        </label>
+        <button class="btn blue" id="btnRegVerify" type="button" style="width:100%;margin-bottom:10px">🔎 코드 확인하기</button>
+
+        <div id="regPv" class="pvBox hidden" aria-live="polite">
+          <div class="pvHead">✅ 서명 확인됨 — 아래 「🛒 경매장에 올리기」를 누르면 판매가 시작됩니다</div>
+          <div class="pvItem" id="regPvItem"></div>
+          <div class="pvGrid" id="regPvGrid"></div>
+          <div class="pvStats" id="regPvStats" style="margin-top:5px"></div>
+        </div>
+        <p class="msg" id="regMsg" role="status"></p>
+        <button class="submit" id="btnRegSubmit" type="button" disabled>🛒 경매장에 올리기</button>
+        <button class="btn" id="btnRegVoid" type="button" disabled style="width:100%;margin-top:8px;border-color:#a63a30;color:#ff9a8a">↩️ 등록 취소·되돌리기 (회수 코드 받기)</button>
+        <p class="hint">등록하지 않은 코드만 되돌릴 수 있어요(이미 올라간 매물은 「📦 내 거래·정산」에서 취소). 되돌리면 받은 회수 코드를 게임 🛒 경매장 → 📥 받은 코드 사용에 붙여넣어 아이템을 가방으로 되찾으면 됩니다. 되돌린 코드는 다시 올릴 수 없어요.</p>
+        <div id="regOut" class="codeOut hidden"></div>
+      </div>
+    </div>
+
+    <!-- ═══ 내 거래·정산 ═══ -->
+    <div class="tabPane" id="paneMine">
+      <div class="nickRow">
+        <label for="myNick">내 닉네임</label>
+        <input id="myNick" type="text" maxlength="16" placeholder="게임 닉네임 (명예의 전당과 같은 이름)" autocomplete="off" spellcheck="false">
+        <button class="btn" id="btnMineLoad" type="button">🔄 불러오기</button>
+      </div>
+      <p class="hint" style="padding:4px 10px 0;margin:0">판매자·구매자 이름은 게임의 🏆 명예의 전당 닉네임(없으면 캐릭터 이름)과 같아야 내 거래로 잡힙니다.</p>
+      <div class="stateLine" id="mineLine"></div>
+      <div class="list" id="mineList"></div>
+    </div>
+  </section>
+
+  <p class="foot">
+    던전 슬래시 미니앱의 <b>☰ 메뉴 → 🛒 경매장</b>에서 받은 코드를 적용하세요 · 판매 수수료 5%<br>
+    <a href="./hof.html">🏆 던전 슬래시 명예의 전당</a> · <a href="./index.html">← 스트라바 분석기로 돌아가기</a> · <a href="./board.html">자유게시판</a>
+  </p>
+</div>
+
+<!-- 구매 확인 모달 -->
+<div class="modal hidden" id="buyModal">
+  <div class="box">
+    <div class="mh"><h3>🛒 구매 확인</h3><button class="btn" id="buyClose" type="button">닫기</button></div>
+    <div class="mbd" id="buyBody"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  /* Google Apps Script 웹 앱 (던전 슬래시 명예의 전당 + 경매장 · v6)
+     ※ hof.html 과 같은 배포 URL (배포 ID 가 같으면 /exec 주소도 같다) */
+  var GAS_URL = "https://script.google.com/macros/s/AKfycbw3mW61-p-uqqit2TlrcfEoFi9VmwRHkKZYpZ7IC5u8qhnUYQVaqQaVYdsszP8PoQ4X/exec";
+
+  var SLOT_NAME = { helm:"머리", chest:"가슴", main:"주무기", offhand:"보조무기", amulet:"목걸이", ring:"반지", pants:"바지", boots:"신발" };
+  var SLOT_ICON = { helm:"🪖", chest:"🛡️", amulet:"📿", ring:"💍", pants:"👖", boots:"🥾" };
+  var CLASS_NAME = { warrior:"전사", mage:"마법사", archer:"궁수" };
+  var RAR_NAME = ["일반", "마법", "희귀", "전설"];
+  var RAR_COLOR = ["#e6e0d4", "#6fa8ff", "#ffd84a", "#ff9636"];
+  var TIER_RGB = [[207,226,245],[232,242,255],[111,180,255],[63,224,160],[63,124,255],[200,168,255],[160,92,255],[255,92,224],[255,154,176],[255,154,60],[255,216,74],[255,233,138],[255,74,42],[255,106,26],[79,232,255],[159,255,232],[255,246,200],[143,92,255],[255,159,224],[255,242,176],[255,255,255]];
+  var AF_NAME = { atk:["공격력",""], hp:["최대 체력",""], crit:["치명타 확률","%"], critd:["치명타 피해","%"], leech:["생명력 흡수","%"], ml:["마나 흡수","%"], aspd:["공격속도","%"], mspd:["이동속도","%"], cdr:["쿨타임 감소","%"], def:["방어력",""], gold:["골드 획득","%"], kb:["넉백",""] };
+  var KINDS_MAIN = ["sword","greatsword","axe","mace","spear","staff","bow"];
+  var KINDS_OFF = ["shield","tome","orb","quiver","dagger"];
+  var KIND_SVG = {
+    sword:'<path d="M26 3 L29 6 L14 21 L11 18 Z"/><path d="M7 16 L16 25 L14.5 26.5 L5.5 17.5 Z"/><path d="M9 22 L4 27 L6 29 L11 24 Z"/>',
+    greatsword:'<path d="M24 2 L30 8 L15 23 L9 17 Z"/><path d="M5 14 L18 27 L16 29 L3 16 Z"/><path d="M8 25 L4 29 L5 31 L9 27 Z"/>',
+    axe:'<path d="M6 26 L24 8 L26 10 L8 28 Z"/><path d="M18 5 Q27 7 28 18 L23 19 Q22 13 16 11 Z"/>',
+    mace:'<path d="M5 26 L19 13 L21 15 L8 28 Z"/><circle cx="22" cy="10" r="5.5"/><circle cx="22" cy="10" r="2.2" fill="#0c0a14" opacity=".45"/>',
+    spear:'<path d="M5 27 L23 9 L25 11 L7 29 Z"/><path d="M28 4 L28 9 L25 12 L22 9 Z"/>',
+    staff:'<path d="M5 28 L20 12 L22 14 L7 30 Z"/><circle cx="23" cy="9" r="4.5"/><circle cx="24.5" cy="7.5" r="1.4" fill="#fff" opacity=".8"/>',
+    bow:'<path d="M8 4 Q24 16 8 28" fill="none" stroke="currentColor" stroke-width="2.6"/><line x1="8" y1="4" x2="8" y2="28" stroke="currentColor" stroke-width="1.3"/><path d="M24 16 L10 16 L13 13.5 M10 16 L13 18.5" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+    shield:'<path d="M16 3 L27 7 Q26 20 16 29 Q6 20 5 7 Z"/><path d="M16 7.5 L23 10 Q22 18.5 16 24 Q10 18.5 9 10 Z" fill="#0c0a14" opacity=".4"/>',
+    tome:'<rect x="6" y="4" width="20" height="24" rx="2"/><rect x="9.5" y="7.5" width="13" height="17" rx="1" fill="#0c0a14" opacity=".45"/><path d="M16 11 L16 21 M12.5 14 L19.5 14" stroke="currentColor" stroke-width="1.6"/>',
+    orb:'<circle cx="16" cy="16" r="9"/><circle cx="13" cy="13" r="3" fill="#fff" opacity=".75"/>',
+    quiver:'<rect x="11" y="10" width="10" height="19" rx="3"/><path d="M13 10 L12 3 M16 10 L16 2 M19 10 L20 3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4 L10 6 M16 3 L16 6 M20 4 L22 6" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+    dagger:'<path d="M25 5 L28 8 L16 20 L13 17 Z"/><path d="M10 16 L17 23 L15.5 24.5 L8.5 17.5 Z"/><path d="M10 22 L6 26 L7 28 L11 24 Z"/>'
+  };
+  function kindSvg(kind){
+    var shape = KIND_SVG[kind] || KIND_SVG.sword;
+    return '<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">' + shape + '</svg>';
+  }
+  function $g(id){ return document.getElementById(id); }
+  function el(tag, cls, text){ var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined && text !== null) n.textContent = String(text); return n; }
+  function clearNode(n){ while (n.firstChild) n.removeChild(n.firstChild); }
+  function norm(v){ return (v === undefined || v === null) ? "" : String(v); }
+  function trimStr(s){ return norm(s).replace(/^\s+|\s+$/g, ""); }
+  function pad2(n){ return n < 10 ? "0" + n : String(n); }
+  function fmtKo(v){ try { return Math.round(v).toLocaleString("ko-KR"); } catch(e){ return String(Math.round(v)); } }
+  function fmtNum(v){ v = Number(v) || 0; return String(Math.round(v * 10) / 10); }
+  function escH(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function fmtDate(iso){
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return norm(iso);
+    return d.getFullYear() + "." + pad2(d.getMonth() + 1) + "." + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+  function optText(k, v){
+    var n = AF_NAME[k]; if (!n) return String(k) + " +" + v;
+    var show = (k === "hp" || k === "atk" || k === "def" || k === "critd" || k === "gold") ? Math.round(v) : Math.round(v * 10) / 10;
+    return n[0] + " +" + show + n[1];
+  }
+  /* 아이템(서버 압축 형태 {s,r,n,e,b,a,k/o}) 정규화 */
+  function normItem(x){
+    if (!x || typeof x !== "object") return null;
+    var slot = String(x.s || ""); if (!SLOT_NAME[slot]) return null;
+    var name = trimStr(norm(x.n)).slice(0, 40); if (!name) return null;
+    var r = Math.round(Number(x.r) || 0); if (r < 0) r = 0; if (r > 3) r = 3;
+    var isW = (slot === "main" || slot === "offhand");
+    var e = Math.round(Number(x.e) || 0); if (e < 0) e = 0; if (e > (isW ? 100 : 10)) e = isW ? 100 : 10;
+    var b = {}, a = {};
+    if (x.b && typeof x.b === "object") Object.keys(x.b).forEach(function(k){ if (/^(atk|def|hp|mspd)$/.test(k)) b[k] = Number(x.b[k]) || 0; });
+    if (x.a && typeof x.a === "object") Object.keys(x.a).forEach(function(k){ if (AF_NAME[k]) a[k] = Number(x.a[k]) || 0; });
+    var kind = "";
+    if (slot === "main"){ kind = String(x.k || "sword"); if (KINDS_MAIN.indexOf(kind) < 0) kind = "sword"; }
+    if (slot === "offhand"){ kind = String(x.o || "shield"); if (KINDS_OFF.indexOf(kind) < 0) kind = "shield"; }
+    var mul = 1 + e * (isW ? 0.02 : 0.10);
+    var st = {};
+    ["atk","hp","def","crit","critd","leech","ml","aspd","mspd","cdr","gold","kb"].forEach(function(k){ st[k] = ((b[k] || 0) + (a[k] || 0)) * mul; });
+    var score = Math.round(st.atk*2.2 + st.hp*0.16 + st.def*1.1 + st.crit*3.4 + st.critd*0.35 + st.leech*5 + st.ml*2.6 + st.aspd*1.6 + st.mspd*1.2 + st.cdr*1.8 + st.kb*0.35 + st.gold*0.12);
+    return { slot: slot, rar: r, name: name, enh: e, kind: kind, base: b, aff: a, stats: st, score: score, renamed: !!x.rn, origName: norm(x.on) };
+  }
+  function weaponClassOf(it){
+    if (!it) return null;
+    if (it.slot === "main") return it.kind === "bow" ? "archer" : it.kind === "staff" ? "mage" : "warrior";
+    if (it.slot === "offhand") return (it.kind === "orb" || it.kind === "tome") ? "mage" : it.kind === "quiver" ? "archer" : "warrior";
+    return null;
+  }
+  function itemIconHtml(it){
+    var c = RAR_COLOR[it.rar] || RAR_COLOR[0];
+    var t = Math.min(20, Math.floor(it.enh / 5));
+    var tc = TIER_RGB[t] || TIER_RGB[0];
+    var inner = (it.slot === "main" || it.slot === "offhand") ? kindSvg(it.kind) : ('<span>' + (SLOT_ICON[it.slot] || "❔") + '</span>');
+    return '<div class="ico" style="--c:' + tc[0] + ',' + tc[1] + ',' + tc[2] + ';color:' + c + '">' + inner + '</div>';
+  }
+  function statsHtml(it){
+    var parts = [];
+    if (it.stats.atk > 0.001) parts.push("공격력 <b>" + fmtNum(it.stats.atk) + "</b>");
+    if (it.stats.def > 0.001) parts.push("방어력 <b>" + fmtNum(it.stats.def) + "</b>");
+    if (it.stats.hp > 0.001) parts.push("체력 <b>" + fmtKo(it.stats.hp) + "</b>");
+    return parts.join(" · ");
+  }
+  function optsHtml(it){
+    var ks = Object.keys(it.aff || {});
+    if (!ks.length) return "";
+    var mul = 1 + it.enh * ((it.slot === "main" || it.slot === "offhand") ? 0.02 : 0.10);
+    return '<div class="opts">' + ks.map(function(k){ return '<span class="wopt">' + escH(optText(k, it.aff[k] * mul)) + '</span>'; }).join("") + '</div>';
+  }
+  function requestJson(url, opts, timeoutMs){
+    return new Promise(function(resolve, reject){
+      var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var timer = null;
+      if (ctrl) timer = setTimeout(function(){ ctrl.abort(); }, timeoutMs || 20000);
+      var o = {};
+      if (opts) for (var k in opts) if (Object.prototype.hasOwnProperty.call(opts, k)) o[k] = opts[k];
+      if (ctrl) o.signal = ctrl.signal;
+      fetch(url, o).then(function(res){
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      }).then(function(txt){
+        var data; try { data = JSON.parse(txt); } catch (e) { reject(new Error("bad response")); return; }
+        resolve(data);
+      }).catch(function(err){
+        if (err && err.name === "AbortError") reject(new Error("timeout")); else reject(err);
+      }).then(function(){ if (timer) clearTimeout(timer); });
+    });
+  }
+  function postJson(body){
+    return requestJson(GAS_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(body) }, 25000);
+  }
+  function errMsg(err){
+    var m = (err && err.message) ? err.message : "";
+    if (/^(timeout|Failed to fetch|NetworkError|Load failed|bad response|HTTP )/i.test(m) || !m) return "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    return m;
+  }
+  function copyCode(text, btn){
+    function done(ok){
+      if (btn){ btn.textContent = ok ? "✅ 복사 완료!" : "⚠ 코드 칸을 길게 눌러 직접 복사하세요"; btn.classList.toggle("copied", ok);
+        setTimeout(function(){ btn.textContent = "📋 코드 원클릭 복사"; btn.classList.remove("copied"); }, 2600); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ done(true); }).catch(function(){ legacyCopy(text, done); });
+    } else legacyCopy(text, done);
+  }
+  function legacyCopy(text, done){
+    var ok = false;
+    try { var ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;left:-9999px;top:0"; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch(e){ ok = false; }
+    done(ok);
+  }
+
+  var state = { tab:"list", listings:[], mine:{ selling:[], buying:[] }, loaded:false, mineLoaded:false,
+    fSlot:"all", fRar:"all", fCls:"all", fSort:"new", busy:false, pendingReg:null, pendingBuy:null,
+    highlightId:"", lastCode:null };
+  var listEl = $g("list"), stateLine = $g("stateLine"), countTxt = $g("countTxt"), mineList = $g("mineList"), mineLine = $g("mineLine");
+
+  function getNick(){ try { return trimStr(localStorage.getItem("ds_auc_nick") || ""); } catch(e){ return ""; } }
+  function setNick(v){ try { if (trimStr(v)) localStorage.setItem("ds_auc_nick", trimStr(v).slice(0, 16)); } catch(e){} }
+
+  /* ═══════════ 매물 목록 ═══════════ */
+  function loadList(){
+    stateLine.className = "stateLine"; stateLine.textContent = "불러오는 중…";
+    requestJson(GAS_URL + "?action=auction_list&player=" + encodeURIComponent(getNick()), { cache:"no-store" }, 20000).then(function(data){
+      if (!data || !data.ok) throw new Error((data && data.error) || "서버 오류");
+      state.listings = (data.listings || []).map(function(L){
+        var it = normItem(L.item);
+        return { id: norm(L.id), seller: norm(L.seller), item: it, price: Number(L.price) || 0, status: norm(L.status) || "open",
+          createdAt: norm(L.createdAt), buyer: norm(L.buyer), soldAt: norm(L.soldAt), settledAt: norm(L.settledAt), cancelledAt: norm(L.cancelledAt),
+          itemName: norm(L.itemName), slot: norm(L.slot), rarity: Number(L.rarity) || 0, score: Number(L.score) || 0 };
+      }).filter(function(L){ return !!L.item; });
+      if (data.mine){ state.mine = { selling: data.mine.selling || [], buying: data.mine.buying || [] }; state.mineLoaded = true; }
+      state.loaded = true;
+      stateLine.className = "stateLine";
+      stateLine.textContent = "판매 중인 매물 " + state.listings.length + "개 · 최신순 갱신";
+      renderList(); renderMine();
+    }).catch(function(err){
+      state.loaded = true;
+      stateLine.className = "stateLine err";
+      stateLine.textContent = "매물을 불러오지 못했어요 — " + errMsg(err);
+      renderList();
+    });
+  }
+  function filterPass(L){
+    if (state.fSlot !== "all" && L.item.slot !== state.fSlot) return false;
+    if (state.fRar !== "all" && L.item.rar !== Number(state.fRar)) return false;
+    if (state.fCls !== "all"){ var wc = weaponClassOf(L.item); if (wc && wc !== state.fCls) return false; }
+    return true;
+  }
+  function sortList(a, b){
+    if (state.fSort === "low") return a.price - b.price || a.score - b.score;
+    if (state.fSort === "high") return b.price - a.price || b.score - a.score;
+    if (state.fSort === "score") return b.item.score - a.item.score || a.price - b.price;
+    return String(b.createdAt).localeCompare(String(a.createdAt));
+  }
+  function lotEl(L){
+    var it = L.item, wc = weaponClassOf(it);
+    var row = el("div", "lot" + (L.id === state.highlightId ? " mine" : ""));
+    row.innerHTML = itemIconHtml(it);
+    var mid = el("div", "mid");
+    var nm = el("div", "nm");
+    var nb = el("b", "", (it.enh > 0 ? ("+" + it.enh + " ") : "") + it.name);
+    nb.style.color = RAR_COLOR[it.rar] || "";
+    nm.appendChild(nb);
+    nm.appendChild(el("span", "rtag r" + it.rar, RAR_NAME[it.rar] || "일반"));
+    nm.appendChild(el("span", "tag", SLOT_NAME[it.slot]));
+    if (wc) nm.appendChild(el("span", "tag " + wc, CLASS_NAME[wc] + " 전용"));
+    mid.appendChild(nm);
+    mid.appendChild(el("div", "sub", "판매자 " + (L.seller || "익명") + " · " + fmtDate(L.createdAt) + " · 점수 " + it.score + (it.renamed ? " · ✏️ 각인" : "")));
+    var stTxt = statsHtml(it);
+    if (stTxt) mid.appendChild((function(){ var d = el("div", "stats"); d.innerHTML = stTxt; return d; })());
+    var op = optsHtml(it); if (op) mid.appendChild((function(){ var d = el("div"); d.innerHTML = op; return d.firstChild; })());
+    row.appendChild(mid);
+    var rt = el("div", "rt");
+    var pr = el("div", "price"); pr.innerHTML = fmtKo(L.price) + " G<small>수수료 5% · 판매자 수령 " + fmtKo(L.price - Math.round(L.price * 5 / 100)) + " G</small>"; rt.appendChild(pr);
+    var b = el("button", "buy", "🛒 구매"); b.type = "button"; b.setAttribute("data-buy", L.id); rt.appendChild(b);
+    row.appendChild(rt);
+    return row;
+  }
+  function renderList(){
+    clearNode(listEl);
+    var shown = state.listings.filter(filterPass).sort(sortList);
+    countTxt.textContent = "총 " + state.listings.length + "개 중 " + shown.length + "개";
+    if (!state.loaded) return;
+    if (!state.listings.length){ listEl.appendChild(el("div", "empty", "아직 경매장에 올라온 매물이 없어요.<br>게임에서 아이템 상세 → 🛒 경매장 등록으로 첫 매물을 올려 보세요!")); return; }
+    if (!shown.length){ listEl.appendChild(el("div", "empty", "이 필터에 해당하는 매물이 없어요.")); return; }
+    shown.forEach(function(L){ listEl.appendChild(lotEl(L)); });
+  }
+
+  /* ═══════════ DSAUC1 등록 코드 (서명 검증 · 미리보기) ═══════════ */
+  var AUC_SALT = "DUNGEON-SLASH-AUC-v1:4b8e2d7f:auction#2026!";
+  function hofImul(a, b){ a = a | 0; b = b | 0; var ah = (a >>> 16) & 0xffff, al = a & 0xffff, bh = (b >>> 16) & 0xffff, bl = b & 0xffff; return (al * bl + (((ah * bl + al * bh) << 16) >>> 0)) | 0; }
+  function hofHash(str, seed){
+    var h1 = (0x811c9dc5 ^ seed) >>> 0, h2 = (0x9e3779b9 + seed) >>> 0;
+    for (var round = 0; round < 5; round++){
+      for (var i = 0; i < str.length; i++){
+        var c = (str.charCodeAt(i) + round * 131 + i * 7) >>> 0;
+        h1 = (h1 ^ c) >>> 0; h1 = hofImul(h1, 0x01000193) >>> 0; h1 = ((h1 << 13) | (h1 >>> 19)) >>> 0;
+        h2 = (h2 + hofImul(c ^ (h1 >>> 7), 0x85ebca6b)) >>> 0; h2 = ((h2 << 7) | (h2 >>> 25)) >>> 0;
+      }
+      h1 = (h1 ^ hofImul(h2, 0xc2b2ae35)) >>> 0; h2 = (h2 ^ hofImul(h1, 0x27d4eb2f)) >>> 0;
+    }
+    return [h1 >>> 0, h2 >>> 0];
+  }
+  function hex8(n){ return ("00000000" + (n >>> 0).toString(16)).slice(-8); }
+  function aucSignPayload(b64){
+    var A = hofHash(AUC_SALT + "|" + b64 + "|" + AUC_SALT, 0x2f6a1c93);
+    var B = hofHash(b64 + "#" + AUC_SALT, 0x7c3e9a51);
+    return hex8(A[0]) + hex8(B[0]);
+  }
+  var BAD_REG = "유효한 경매장 등록 코드가 아닙니다 (변조/미서명)";
+  function decodeRegCode(code){
+    var s = trimStr(code);
+    if (!s) return { err:"등록 코드를 먼저 붙여넣어 주세요." };
+    var m = s.match(/^DSAUC1\.([A-Za-z0-9\-_]+)\.([0-9a-fA-F]{16})$/);
+    if (!m) return { err: /^DSAUC/.test(s) ? "등록 코드(DSAUC1)가 아닙니다 — 이 탭은 판매 등록 코드 전용이에요." : BAD_REG };
+    if (String(m[2]).toLowerCase() !== aucSignPayload(m[1])) return { err: BAD_REG };
+    try {
+      var b = m[1].replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "=";
+      var o = JSON.parse(decodeURIComponent(escape(atob(b))));
+      if (!o || typeof o !== "object" || o.v !== 1 || o.t !== "reg") return { err: BAD_REG };
+      var item = normItem(o.it); if (!item) return { err: BAD_REG };
+      var price = Math.round(Number(o.p) || 0); if (!(price >= 1 && price <= 1000000000)) return { err: "판매 가격이 올바르지 않습니다." };
+      return { code:s, id:norm(o.i).slice(0, 40), seller:trimStr(norm(o.s)).slice(0, 16) || "익명", price:price, item:item, nonce:norm(o.n).slice(0, 40) };
+    } catch(e){ return { err: BAD_REG }; }
+  }
+  function setRegMsg(text, kind){ var m = $g("regMsg"); m.textContent = text || ""; m.className = "msg " + (kind || ""); }
+  function regFee(price){ var fee = Math.round(price * 5 / 100); return { fee: fee, net: price - fee }; }
+  function setRegPreview(rec){
+    state.pendingReg = rec || null;
+    var pv = $g("regPv"), btn = $g("btnRegSubmit"), vbtn = $g("btnRegVoid");
+    if (!rec){ pv.className = "pvBox hidden"; btn.disabled = true; vbtn.disabled = true; $g("regPvItem").innerHTML = ""; $g("regPvGrid").innerHTML = ""; $g("regPvStats").innerHTML = ""; return; }
+    pv.className = "pvBox";
+    var it = rec.item, f = regFee(rec.price);
+    var wc = weaponClassOf(it);
+    $g("regPvItem").innerHTML = itemIconHtml(it) +
+      '<div class="txt"><div class="nm"><b style="color:' + (RAR_COLOR[it.rar] || "") + '">' + (it.enh > 0 ? ("+" + it.enh + " ") : "") + escH(it.name) + '</b>' +
+      '<span class="rtag r' + it.rar + '">' + (RAR_NAME[it.rar] || "일반") + '</span><span class="tag">' + SLOT_NAME[it.slot] + '</span>' +
+      (wc ? '<span class="tag ' + wc + '">' + CLASS_NAME[wc] + ' 전용</span>' : '') + '</div>' +
+      '<div class="sub" style="font-size:10px;color:#9d90b0">점수 ' + it.score + (it.renamed ? " · ✏️ 각인" : "") + '</div></div>';
+    $g("regPvGrid").innerHTML =
+      '<div class="pvRow"><span>판매자</span><b>' + escH(rec.seller) + '</b></div>' +
+      '<div class="pvRow"><span>판매 가격</span><b>' + fmtKo(rec.price) + ' G</b></div>' +
+      '<div class="pvRow"><span>수수료 5%</span><b>-' + fmtKo(f.fee) + ' G</b></div>' +
+      '<div class="pvRow"><span>판매자 수령</span><b>' + fmtKo(f.net) + ' G</b></div>' +
+      '<div class="pvRow"><span>매물 ID</span><b>' + escH(rec.id) + '</b></div>' +
+      '<div class="pvRow"><span>서명</span><b style="color:#8fe0a0">검증 통과</b></div>';
+    var st = statsHtml(it);
+    $g("regPvStats").innerHTML = (st ? '<div class="stats" style="font-size:11px;color:#cfd3e2">' + st + '</div>' : "") + optsHtml(it);
+    btn.disabled = false; vbtn.disabled = false;
+    $g("regOut").className = "codeOut hidden";
+  }
+  function verifyRegCode(){
+    var res = decodeRegCode($g("regCode").value);
+    if (res && res.err){ setRegPreview(null); setRegMsg(res.err, "err"); return null; }
+    setRegPreview(res);
+    setRegMsg("✅ 서명이 확인된 경매장 등록 코드예요. 아래 「🛒 경매장에 올리기」를 누르면 판매가 시작돼요!", "ok");
+    return res;
+  }
+  function submitReg(){
+    if (state.busy) return;
+    var rec = decodeRegCode($g("regCode").value);
+    if (!rec || rec.err){ setRegPreview(null); setRegMsg((rec && rec.err) || BAD_REG, "err"); return; }
+    setRegPreview(rec);
+    var btn = $g("btnRegSubmit");
+    state.busy = true; btn.disabled = true; btn.textContent = "올리는 중…";
+    setRegMsg("경매장에 매물을 올리는 중…", "info");
+    postJson({ action:"auction_register", code: rec.code }).then(function(data){
+      state.busy = false; btn.textContent = "🛒 경매장에 올리기";
+      if (!data || !data.ok) throw new Error((data && data.error) || "등록 실패");
+      if (rec.seller) setNick(rec.seller);
+      if (rec.seller && !trimStr($g("myNick").value)) $g("myNick").value = rec.seller;
+      state.highlightId = rec.id;
+      setRegPreview(null);
+      $g("regCode").value = "";
+      setRegMsg("🎉 경매장에 올라갔습니다! 판매자 " + rec.seller + " · " + rec.item.name + " · " + fmtKo(rec.price) + " G (수수료 5% 제외 수령 " + fmtKo(rec.price - Math.round(rec.price * 5 / 100)) + " G)", "ok");
+      $g("btnRegSubmit").disabled = true;
+      loadList();
+    }).catch(function(err){
+      state.busy = false; btn.disabled = false; btn.textContent = "🛒 경매장에 올리기";
+      setRegMsg("등록 실패 — " + errMsg(err), "err");
+    });
+  }
+  function voidReg(){
+    if (state.busy) return;
+    var rec = decodeRegCode($g("regCode").value);
+    if (!rec || rec.err){ setRegMsg((rec && rec.err) || BAD_REG, "err"); return; }
+    var btn = $g("btnRegVoid");
+    state.busy = true; btn.disabled = true; btn.textContent = "되돌리는 중…";
+    postJson({ action:"auction_void", code: rec.code }).then(function(data){
+      state.busy = false; btn.disabled = false; btn.textContent = "↩️ 등록 취소·되돌리기 (회수 코드 받기)";
+      if (!data || !data.ok) throw new Error((data && data.error) || "되돌리기 실패");
+      state.highlightId = rec.id;
+      setRegMsg("↩️ 등록하지 않고 되돌렸습니다 — 아래 회수 코드를 게임 🛒 경매장 → 📥 받은 코드 사용에 붙여넣으면 아이템이 가방으로 돌아옵니다.", "ok");
+      showCodeOut("회수 코드 (DSAUCRETURN1) — 아이템 되찾기", data.returnCode, "게임 미니앱 🛒 경매장 → 📥 받은 코드 사용에 붙여넣으세요.");
+      $g("btnRegSubmit").disabled = true; $g("btnRegVoid").disabled = true;
+      setRegPreview(null);
+      $g("regCode").value = "";
+      loadList();
+    }).catch(function(err){
+      state.busy = false; btn.disabled = false; btn.textContent = "↩️ 등록 취소·되돌리기 (회수 코드 받기)";
+      setRegMsg("되돌리기 실패 — " + errMsg(err), "err");
+    });
+  }
+  function showCodeOut(title, code, hint){
+    var box = $g("regOut");
+    if (!code){ box.className = "codeOut hidden"; return; }
+    box.className = "codeOut";
+    box.innerHTML = '<div class="coT"><span>' + escH(title) + '</span></div>' +
+      '<div class="coCode" id="regOutCode"></div>' +
+      '<button class="copyBtn" id="regOutCopy" type="button">📋 코드 원클릭 복사</button>' +
+      '<p class="hint" style="margin:6px 0 0">' + escH(hint || "") + '</p>';
+    $g("regOutCode").textContent = code;
+    $g("regOutCopy").addEventListener("click", function(){ copyCode(code, this); });
+  }
+  function clipboardReg(){
+    var btn = $g("btnClipReg");
+    if (!navigator.clipboard || !navigator.clipboard.readText){
+      setRegMsg("이 브라우저에서는 클립보드를 읽을 수 없어요. 아래 코드 칸을 길게 눌러 직접 붙여넣어 주세요.", "err");
+      try { $g("regCode").focus(); } catch(e){}
+      return;
+    }
+    btn.disabled = true;
+    navigator.clipboard.readText().then(function(txt){
+      btn.disabled = false;
+      var code = trimStr(txt);
+      if (!code){ setRegMsg("클립보드가 비어 있어요. 게임에서 「📋 코드 복사」를 먼저 눌러 주세요.", "err"); return; }
+      $g("regCode").value = code;
+      if (verifyRegCode()){ try { $g("regPv").scrollIntoView({ behavior:"smooth", block:"center" }); } catch(e){} }
+    }).catch(function(){
+      btn.disabled = false;
+      setRegMsg("클립보드 권한이 없어요 — 아래 코드 칸을 길게 눌러 직접 붙여넣어 주세요. 붙여넣으면 자동으로 확인됩니다.", "err");
+      try { $g("regCode").focus(); } catch(e){}
+    });
+  }
+
+  /* ═══════════ 구매 / 취소 / 정산 ═══════════ */
+  function openBuyModal(id){
+    var L = null; state.listings.forEach(function(x){ if (x.id === id) L = x; });
+    if (!L) return;
+    state.pendingBuy = L;
+    var it = L.item;
+    var body = $g("buyBody");
+    body.innerHTML =
+      '<div class="pvItem">' + itemIconHtml(it) + '<div class="txt"><div class="nm"><b style="color:' + (RAR_COLOR[it.rar] || "") + '">' + (it.enh > 0 ? ("+" + it.enh + " ") : "") + escH(it.name) + '</b><span class="rtag r' + it.rar + '">' + RAR_NAME[it.rar] + '</span><span class="tag">' + SLOT_NAME[it.slot] + '</span></div><div class="sub" style="font-size:10px;color:#9d90b0">판매자 ' + escH(L.seller) + ' · 점수 ' + it.score + '</div></div></div>' +
+      '<div class="pvGrid" style="margin-bottom:8px"><div class="pvRow"><span>결제 금액</span><b>' + fmtKo(L.price) + ' G</b></div><div class="pvRow"><span>수령</span><b>' + escH(it.name) + '</b></div></div>' +
+      '<label class="field" for="buyNick"><span class="lbl">구매자 닉네임 (게임 명예의 전당 닉네임)</span><input id="buyNick" type="text" maxlength="16" placeholder="예: 용자" autocomplete="off"></label>' +
+      '<p class="hint" style="margin:0 0 8px">구매를 확정하면 매물이 <b>판매됨(sold)</b>으로 잠기고 <b>DSAUCCLAIM1 수령 코드</b>가 발급됩니다. 게임 🛒 경매장 → 📥 받은 코드 사용에 넣으면 골드가 차감되고 아이템이 가방에 들어옵니다. (게임에서 골드가 부족하면 사용할 수 없어요)</p>' +
+      '<p class="msg" id="buyMsg"></p>' +
+      '<div style="display:flex;gap:6px"><button class="btn" id="buyCancel" type="button" style="flex:1;min-height:44px">취소</button><button class="submit" id="buyGo" type="button" style="flex:1.4">🛒 구매 확정 → 수령 코드 받기</button></div>';
+    $g("buyNick").value = getNick();
+    $g("buyCancel").addEventListener("click", closeBuyModal);
+    $g("buyGo").addEventListener("click", confirmBuy);
+    $g("buyModal").classList.remove("hidden");
+  }
+  function closeBuyModal(){ $g("buyModal").classList.add("hidden"); state.pendingBuy = null; }
+  function confirmBuy(){
+    var L = state.pendingBuy; if (!L || state.busy) return;
+    var buyer = trimStr($g("buyNick").value).slice(0, 16);
+    var msg = $g("buyMsg");
+    if (!buyer){ msg.textContent = "구매자 닉네임을 입력해 주세요."; msg.className = "msg err"; return; }
+    state.busy = true;
+    var go = $g("buyGo"); go.disabled = true; go.textContent = "구매 처리 중…";
+    msg.textContent = "매물을 잠그고 수령 코드를 발급하는 중…"; msg.className = "msg info";
+    postJson({ action:"auction_buy", id: L.id, buyer: buyer }).then(function(data){
+      state.busy = false; go.disabled = false; go.textContent = "🛒 구매 확정 → 수령 코드 받기";
+      if (!data || !data.ok) throw new Error((data && data.error) || "구매 실패");
+      setNick(buyer);
+      if (!$g("myNick").value) $g("myNick").value = buyer;
+      state.highlightId = L.id;
+      closeBuyModal();
+      state.lastCode = { kind:"claim", code: data.claimCode, price: data.price };
+      showMineTabWithCode("구매 완료! 🎉", data.claimCode, "수령 코드 (DSAUCCLAIM1) — 골드 차감 + 아이템 받기", { id: L.id, itemName: L.item.name, price: data.price, buyer: buyer, seller: L.seller });
+      loadList();
+      loadMine();
+    }).catch(function(err){
+      state.busy = false; go.disabled = false; go.textContent = "🛒 구매 확정 → 수령 코드 받기";
+      msg.textContent = "구매 실패 — " + errMsg(err); msg.className = "msg err";
+    });
+  }
+  function switchTab(name){
+    state.tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll("#mainTabs .mtab"), function(b){ b.classList.toggle("on", b.getAttribute("data-mtab") === name); });
+    $g("paneList").classList.toggle("on", name === "list");
+    $g("paneSell").classList.toggle("on", name === "sell");
+    $g("paneMine").classList.toggle("on", name === "mine");
+  }
+  function showMineTabWithCode(head, code, title, extra){
+    switchTab("mine");
+    var host = $g("mineList");
+    var box = el("div", "codeOut"); box.id = "mineCodeOut"; box.style.marginBottom = "8px";
+    box.innerHTML = '<div class="coT"><span style="color:#9fe8b0">' + escH(head) + ' — ' + escH(title) + '</span></div>' +
+      (extra ? '<div class="hint" style="margin:0 0 4px;color:#d9cbb4">' + escH(extra.itemName || "") + ' · ' + fmtKo(extra.price || 0) + ' G' + (extra.buyer ? ' · 구매자 ' + escH(extra.buyer) : '') + (extra.seller ? ' · 판매자 ' + escH(extra.seller) : '') + '</div>' : '') +
+      '<div class="coCode" id="mineCodeOutTxt"></div>' +
+      '<button class="copyBtn" id="mineCodeOutCopy" type="button">📋 코드 원클릭 복사</button>' +
+      '<p class="hint" style="margin:6px 0 0">게임 미니앱 <b>☰ 메뉴 → 🛒 경매장 → 📥 받은 코드 사용</b>에 붙여넣고 「✅ 코드 적용」(또는 📋 클립보드에서 원클릭 받기)을 누르세요. 같은 코드는 한 번만 사용할 수 있어요.</p>';
+    host.insertBefore(box, host.firstChild);
+    $g("mineCodeOutTxt").textContent = code;
+    $g("mineCodeOutCopy").addEventListener("click", function(){ copyCode(code, this); });
+    try { box.scrollIntoView({ behavior:"smooth", block:"center" }); } catch(e){}
+  }
+
+  function loadMine(){
+    var nick = trimStr($g("myNick").value);
+    if (!nick){ mineLine.className = "stateLine err"; mineLine.textContent = "내 닉네임을 입력해 주세요 (게임 명예의 전당 닉네임과 같게)"; return; }
+    setNick(nick);
+    mineLine.className = "stateLine"; mineLine.textContent = "내 거래를 불러오는 중…";
+    requestJson(GAS_URL + "?action=auction_list&player=" + encodeURIComponent(nick), { cache:"no-store" }, 20000).then(function(data){
+      if (!data || !data.ok) throw new Error((data && data.error) || "서버 오류");
+      state.mine = { selling: (data.mine && data.mine.selling) || [], buying: (data.mine && data.mine.buying) || [] };
+      state.mineLoaded = true;
+      state.listings = (data.listings || []).map(function(L){ var it = normItem(L.item); return it ? { id:norm(L.id), seller:norm(L.seller), item:it, price:Number(L.price)||0, status:norm(L.status)||"open", createdAt:norm(L.createdAt), buyer:norm(L.buyer), itemName:norm(L.itemName) } : null; }).filter(Boolean);
+      mineLine.className = "stateLine";
+      mineLine.textContent = "판매 " + state.mine.selling.length + "건 · 구매 " + state.mine.buying.length + "건 · 판매 중 매물 " + state.listings.length + "개";
+      renderMine(); renderList();
+    }).catch(function(err){
+      mineLine.className = "stateLine err"; mineLine.textContent = "내 거래를 불러오지 못했어요 — " + errMsg(err);
+    });
+  }
+  var ST_TXT = { open:"판매 중", sold:"판매됨 · 정산 대기", settled:"정산 완료", cancelled:"취소됨", voided:"등록 전 되돌림" };
+  function mineRowHtml(o, isSeller){
+    var it = normItem(o.item);
+    var st = norm(o.status) || "open";
+    var nm = it ? ((it.enh > 0 ? "+" + it.enh + " " : "") + it.name) : (norm(o.itemName) || "아이템");
+    var col = it ? RAR_COLOR[it.rar] : "";
+    var sub = "";
+    if (isSeller){
+      sub = "판매가 " + fmtKo(o.price || 0) + " G" + (o.buyer ? (" · 구매자 " + escH(o.buyer)) : "") + " · " + fmtDate(o.createdAt || o.cancelledAt || o.soldAt);
+      if (o.price) sub += " · 정산 예정 " + fmtKo((o.price || 0) - Math.round((o.price || 0) * 5 / 100)) + " G(수수료 5% 제외)";
+    } else {
+      sub = "결제 " + fmtKo(o.price || 0) + " G · 판매자 " + escH(o.seller) + " · " + fmtDate(o.soldAt || o.createdAt);
+    }
+    var btns = [];
+    if (isSeller){
+      if (st === "open"){ btns.push('<button class="btn red" type="button" data-mscancel="' + escH(o.id) + '">✖ 판매 취소</button>'); }
+      else if (st === "sold"){ btns.push('<button class="btn gold" type="button" data-mssettle="' + escH(o.id) + '">💰 정산하기</button>'); }
+      else if (st === "settled" && o.goldCode){ btns.push('<button class="btn gold" type="button" data-mscode="gold:' + escH(o.id) + '">📋 정산 코드 복사</button>'); }
+      else if ((st === "cancelled" || st === "voided") && o.returnCode){ btns.push('<button class="btn blue" type="button" data-mscode="return:' + escH(o.id) + '">📋 회수 코드 복사</button>'); }
+    } else {
+      if (st === "sold" && o.claimCode){ btns.push('<button class="btn gold" type="button" data-mscode="claim:' + escH(o.id) + '">📋 수령 코드 복사</button>'); }
+    }
+    return '<div class="mineRow"><div class="mm"><div class="mn"><span class="statusTag ' + st + '">' + (ST_TXT[st] || st) + '</span> <b style="font-weight:normal;color:' + col + '">' + escH(nm) + '</b>' + (it ? ' <span class="rtag r' + it.rar + '">' + RAR_NAME[it.rar] + '</span>' : '') + '</div>' +
+      '<div class="ms">' + sub + '</div>' + (st === "sold" && isSeller ? '<div class="ms" style="color:#ffd84a">구매 확정됨 — 정산하면 수수료 5% 제외한 골드 정산 코드가 발급됩니다</div>' : '') + '</div>' +
+      '<div class="mb">' + btns.join("") + '</div></div>';
+  }
+  function renderMine(){
+    var keep = $g("mineCodeOut");
+    if (keep && keep.parentNode) keep.parentNode.removeChild(keep);
+    clearNode(mineList);
+    if (!state.mineLoaded){ mineList.appendChild(el("div", "empty", "내 닉네임을 입력하고 「🔄 불러오기」를 누르면 내 판매·구매를 볼 수 있어요.")); return; }
+    var selling = state.mine.selling || [], buying = state.mine.buying || [];
+    var h = "";
+    h += '<div class="secT">📤 내 판매 (' + selling.length + ')</div>';
+    if (!selling.length) h += '<div class="empty">판매 내역이 없어요. 「📤 판매 등록」에서 등록 코드를 올려 보세요.</div>';
+    else { selling.slice().sort(function(a,b){ return String(b.createdAt).localeCompare(String(a.createdAt)); }).forEach(function(o){ h += mineRowHtml(o, true); }); }
+    h += '<div class="secT">📥 내 구매 (' + buying.length + ')</div>';
+    if (!buying.length) h += '<div class="empty">구매 내역이 없어요. 「🛒 매물 보기」에서 아이템을 골라 보세요.</div>';
+    else { buying.slice().sort(function(a,b){ return String(b.soldAt || b.createdAt).localeCompare(String(a.soldAt || a.createdAt)); }).forEach(function(o){ h += mineRowHtml(o, false); }); }
+    mineList.innerHTML = h;
+    if (keep) mineList.insertBefore(keep, mineList.firstChild);
+  }
+  function findMine(kind, id){
+    var arr = kind === "claim" ? (state.mine.buying || []) : (state.mine.selling || []);
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+    return null;
+  }
+  function mineAction(kind, id){
+    var o = findMine(kind, id); if (!o) return;
+    var code = kind === "claim" ? o.claimCode : kind === "gold" ? o.goldCode : o.returnCode;
+    if (!code){ loadMine(); return; }
+    var title = kind === "claim" ? "수령 코드 (DSAUCCLAIM1) — 골드 차감 + 아이템 받기" : kind === "gold" ? "정산 코드 (DSAUCGOLD1) — 수수료 5% 제외 골드 입금" : "회수 코드 (DSAUCRETURN1) — 아이템 되찾기";
+    showMineTabWithCode("코드 복사", code, title, o);
+  }
+  function mineCancel(id){
+    var o = findMine("return", id); if (!o || state.busy) return;
+    var seller = getNick(); if (!seller){ mineLine.className = "stateLine err"; mineLine.textContent = "내 닉네임을 먼저 입력해 주세요"; return; }
+    if (!window.confirm("판매를 취소하고 회수 코드를 받을까요? 매물이 경매장에서 내려갑니다.")) return;
+    state.busy = true;
+    postJson({ action:"auction_cancel", id:id, seller:seller }).then(function(data){
+      state.busy = false;
+      if (!data || !data.ok) throw new Error((data && data.error) || "취소 실패");
+      showMineTabWithCode("판매 취소 완료", data.returnCode, "회수 코드 (DSAUCRETURN1) — 아이템 되찾기", o);
+      loadList(); loadMine();
+    }).catch(function(err){ state.busy = false; mineLine.className = "stateLine err"; mineLine.textContent = "취소 실패 — " + errMsg(err); });
+  }
+  function mineSettle(id){
+    var o = findMine("gold", id); if (!o || state.busy) return;
+    var seller = getNick(); if (!seller){ mineLine.className = "stateLine err"; mineLine.textContent = "내 닉네임을 먼저 입력해 주세요"; return; }
+    state.busy = true;
+    postJson({ action:"auction_settle", id:id, seller:seller }).then(function(data){
+      state.busy = false;
+      if (!data || !data.ok) throw new Error((data && data.error) || "정산 실패");
+      showMineTabWithCode("정산 완료 — 수수료 " + fmtKo(data.fee || 0) + " G(5%) 제외 · 수령 " + fmtKo(data.net || 0) + " G", data.goldCode, "정산 코드 (DSAUCGOLD1) — 골드 입금", o);
+      loadList(); loadMine();
+    }).catch(function(err){ state.busy = false; mineLine.className = "stateLine err"; mineLine.textContent = "정산 실패 — " + errMsg(err); });
+  }
+
+  /* ═══════════ 이벤트 ═══════════ */
+  $g("mainTabs").addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-mtab]") : null; if (!b) return;
+    switchTab(b.getAttribute("data-mtab"));
+  });
+  function bindChips(id, attr, key){
+    var box = $g(id); if (!box) return;
+    box.addEventListener("click", function(ev){
+      var b = ev.target.closest ? ev.target.closest("[" + attr + "]") : null; if (!b) return;
+      state[key] = b.getAttribute(attr);
+      Array.prototype.forEach.call(box.querySelectorAll(".chip"), function(c){ c.classList.toggle("on", c === b); });
+      renderList();
+    });
+  }
+  bindChips("fSlot", "data-fslot", "fSlot");
+  bindChips("fRar", "data-frar", "fRar");
+  bindChips("fCls", "data-fcls", "fCls");
+  $g("fSort").addEventListener("change", function(){ state.fSort = this.value; renderList(); });
+  $g("btnReload").addEventListener("click", function(){ loadList(); if (state.mineLoaded) loadMine(); });
+  listEl.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-buy]") : null; if (!b) return;
+    openBuyModal(b.getAttribute("data-buy"));
+  });
+  $g("buyClose").addEventListener("click", closeBuyModal);
+  $g("buyModal").addEventListener("click", function(ev){ if (ev.target === $g("buyModal")) closeBuyModal(); });
+  $g("btnClipReg").addEventListener("click", clipboardReg);
+  $g("btnRegVerify").addEventListener("click", verifyRegCode);
+  $g("btnRegSubmit").addEventListener("click", submitReg);
+  $g("btnRegVoid").addEventListener("click", voidReg);
+  $g("regCode").addEventListener("input", function(){ if (state.pendingReg){ setRegPreview(null); setRegMsg("코드가 바뀌었어요 — 「🔎 코드 확인하기」를 다시 눌러 주세요.", "info"); } });
+  $g("regCode").addEventListener("paste", function(){ setTimeout(function(){ if (trimStr($g("regCode").value).length) verifyRegCode(); }, 30); });
+  $g("btnMineLoad").addEventListener("click", loadMine);
+  $g("myNick").addEventListener("change", function(){ setNick(this.value); if (trimStr(this.value)) loadMine(); });
+  $g("myNick").addEventListener("keydown", function(e){ if (e.key === "Enter"){ e.preventDefault(); loadMine(); } });
+  mineList.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-mscode],[data-mscancel],[data-mssettle]") : null; if (!b) return;
+    if (b.hasAttribute("data-mscode")){ var p = String(b.getAttribute("data-mscode")).split(":"); mineAction(p[0], p.slice(1).join(":")); }
+    else if (b.hasAttribute("data-mscancel")) mineCancel(b.getAttribute("data-mscancel"));
+    else if (b.hasAttribute("data-mssettle")) mineSettle(b.getAttribute("data-mssettle"));
+  });
+
+  /* URL 해시 #reg=DSAUC1.… → 판매 등록 탭 자동 입력 + 미리보기 */
+  function checkHash(){
+    var h = String(location.hash || "");
+    var m = h.match(/[#&]reg=([^&]+)/);
+    if (!m) return;
+    var code = ""; try { code = decodeURIComponent(m[1]); } catch(e){ code = m[1]; }
+    if (!/^DSAUC1\./.test(code)) return;
+    switchTab("sell");
+    $g("regCode").value = code;
+    if (verifyRegCode()) setRegMsg("✅ 주소에 담긴 등록 코드를 확인했어요 — 「🛒 경매장에 올리기」를 누르면 바로 올라가요!", "ok");
+  }
+  window.addEventListener("hashchange", checkHash);
+
+  /* 초기화 */
+  if (getNick()) $g("myNick").value = getNick();
+  renderMine();
+  loadList();
+  checkHash();
+})();
+</script>
+</body>
+</html>
