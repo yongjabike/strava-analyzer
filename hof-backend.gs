@@ -3,12 +3,13 @@
  *
  * 시트: 던전 슬래시 명예의 전당
  *   ID: 1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI
- *   entries 탭: id | nickname | cls | level | diff | hc | alive | zone | act | score | createdAt | mainWeapon | offhand
+ *   entries 탭: id | nickname | cls | level | diff | hc | alive | zone | act | score | createdAt | mainWeapon | offhand | totalKills | bestComboKills | maxHitDmg
  *   mainWeapon / offhand 열에는 주무기·보조무기 요약 JSON 이 들어간다(옛 기록은 빈 값 → 미등록).
+ *   totalKills / bestComboKills / maxHitDmg 는 v5에서 추가된 6종 순위용 숫자(옛 기록은 빈 값 → 0).
  *
  * API
  *   GET  ?action=list
- *     → { ok:true, entries:[{id,nickname,cls,level,diff,hc,alive,zone,act,score,createdAt,mainWeapon,offhand}], count }
+ *     → { ok:true, entries:[{id,nickname,cls,level,diff,hc,alive,zone,act,score,createdAt,mainWeapon,offhand,totalKills,bestComboKills,maxHitDmg}], count }
  *   POST (Content-Type: text/plain; body = JSON)
  *     { action:'submit', code:'DSHOF1.<payload>.<sig>' }   ← 미니앱이 발급한 서명 코드 (필수)
  *     → { ok:true, entry:{...}, rank:N, count, replaced:N }
@@ -23,7 +24,7 @@
 
 var SHEET_ID = '1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI';
 var SHEET_NAME = 'entries';
-var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand'];
+var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg'];
 var CLASSES = ['warrior', 'mage', 'archer'];
 var DIFFS = ['normal', 'nm', 'hell'];
 var DIFF_BONUS = { normal: 0, nm: 300, hell: 800 };
@@ -111,9 +112,17 @@ function decodeHofCode_(code) {
       score: Math.round(Number(o.s) || 0),
       createdAtMs: Number(o.t) || 0,
       mainWeapon: decodeWpn_(o.w, true),
-      offhand: decodeWpn_(o.o, false)
+      offhand: decodeWpn_(o.o, false),
+      totalKills: clampInt_(o.k, 0, 100000000),
+      bestComboKills: clampInt_(o.cb, 0, 10000000),
+      maxHitDmg: clampInt_(o.md, 0, 1000000000)
     };
   } catch (e) { return null; }
+}
+function clampInt_(v, lo, hi) {
+  var n = Math.round(Number(v) || 0);
+  if (n < lo) n = lo; if (n > hi) n = hi;
+  return n;
 }
 
 function json_(obj) {
@@ -185,7 +194,8 @@ function readEntries_() {
   var col = function (n) { return h.indexOf(n); };
   var cId = col('id'), cN = col('nickname'), cC = col('cls'), cL = col('level'), cD = col('diff'),
       cH = col('hc'), cA = col('alive'), cZ = col('zone'), cAct = col('act'), cS = col('score'), cT = col('createdAt'),
-      cMW = col('mainWeapon'), cOW = col('offhand');
+      cMW = col('mainWeapon'), cOW = col('offhand'),
+      cTK = col('totalKills'), cCB = col('bestComboKills'), cMD = col('maxHitDmg');
   var parseWpn_ = function (raw) {
     if (raw == null || raw === '') return null;
     if (typeof raw === 'object') return raw;
@@ -213,7 +223,10 @@ function readEntries_() {
       score: Number(r[cS]) || score_(level, diff, hc, alive),
       createdAt: String(r[cT] == null ? '' : r[cT]),
       mainWeapon: cMW >= 0 ? (parseWpn_(r[cMW]) || null) : null,
-      offhand: cOW >= 0 ? (parseWpn_(r[cOW]) || null) : null
+      offhand: cOW >= 0 ? (parseWpn_(r[cOW]) || null) : null,
+      totalKills: cTK >= 0 ? clampInt_(r[cTK], 0, 100000000) : 0,
+      bestComboKills: cCB >= 0 ? clampInt_(r[cCB], 0, 10000000) : 0,
+      maxHitDmg: cMD >= 0 ? clampInt_(r[cMD], 0, 1000000000) : 0
     });
   }
   out.sort(cmp_);
@@ -288,15 +301,17 @@ function doPost(e) {
     var createdAt = oldCreated || (rec.createdAtMs > 1577836800000 ? Utilities.formatDate(new Date(rec.createdAtMs), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss+09:00") : nowIso_());
     var score = score_(level, diff, hc, alive);
     var mainWeapon = rec.mainWeapon || null, offhand = rec.offhand || null;
+    var totalKills = rec.totalKills || 0, bestComboKills = rec.bestComboKills || 0, maxHitDmg = rec.maxHitDmg || 0;
     var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt,
-      mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : ''];
+      mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : '',
+      totalKills, bestComboKills, maxHitDmg];
     sh.appendRow(row);
     var entries = readEntries_();
     var rank = 0;
     for (var k = 0; k < entries.length; k++) { if (entries[k].id === id) { rank = k + 1; break; } }
     return json_({
       ok: true,
-      entry: { id: id, nickname: nickname, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand },
+      entry: { id: id, nickname: nickname, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg },
       rank: rank,
       count: entries.length,
       replaced: kill.length

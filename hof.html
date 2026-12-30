@@ -110,12 +110,17 @@ textarea{resize:vertical;line-height:1.45}
   box-shadow:0 3px 12px rgba(255,120,30,.35)}
 .submit:active{transform:scale(.99)}
 .submit:disabled{filter:saturate(.3) brightness(.7);cursor:default}
-/* ---------- 명예의전당 3탭 (레벨 순위 · 주무기 강화 · 보조무기 강화) ---------- */
-.hofTabs{display:flex;gap:4px;padding:8px 10px 0}
-.htab{flex:1 1 0;min-width:0;font-family:inherit;font-size:11px;min-height:38px;padding:5px 4px;border:1px solid var(--line);border-bottom:0;
-  border-radius:4px 4px 0 0;background:#161122;color:#b9adcc;cursor:pointer;white-space:nowrap;letter-spacing:.2px}
+/* ---------- 명예의전당 6탭 (레벨 · 주무기 강화 · 보조무기 강화 · 총 킬 · 연속 킬 · 최고 데미지) ---------- */
+.hofTabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:8px 10px 0}
+@media (max-width:1000px){.hofTabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.htab{min-width:0;font-family:inherit;font-size:11px;min-height:38px;padding:5px 3px;border:1px solid var(--line);border-bottom:0;
+  border-radius:4px 4px 0 0;background:#161122;color:#b9adcc;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.2px}
 .htab.on{color:var(--gold2);background:#241c33;box-shadow:inset 0 -2px 0 #e8c07a}
 @media (max-width:380px){.htab{font-size:10px;padding:4px 2px}}
+/* 스탯 순위 행 (총 킬 · 연속 킬 · 최고 데미지) */
+.row.srow .sv{font-size:15px;font-weight:bold;color:var(--gold2);white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}
+.row.srow .sv.none{font-size:10px;font-weight:normal;color:var(--dim)}
+.row.srow .rt .slb{font-size:9px;letter-spacing:.2px;color:var(--dim);margin-top:1px;white-space:nowrap}
 /* 무기 순위 행 */
 .row.wrow{align-items:flex-start;gap:8px;min-height:64px}
 .row.wrow .wname{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12px;line-height:1.25}
@@ -191,7 +196,7 @@ textarea{resize:vertical;line-height:1.45}
   <header class="top">
     <div class="ttl">
       <h1>🏆 던전 슬래시 — 명예의 전당</h1>
-      <p>최고 레벨과 하드코어, 주무기·보조무기 강화 기록을 겨루는 온라인 순위표 · 레벨 ▸ 난이도(헬&gt;악몽&gt;노말) ▸ 💀 하드코어 순 · 무기는 강화(+N) ▸ 무기 점수 순</p>
+      <p>최고 레벨과 하드코어, 주무기·보조무기 강화, 총 킬·연속 킬·단일 최고 데미지 6종 기록을 겨루는 온라인 순위표 · 레벨 ▸ 난이도(헬&gt;악몽&gt;노말) ▸ 💀 하드코어 순 · 무기는 강화(+N) ▸ 무기 점수 순 · 킬·데미지는 높은 순</p>
     </div>
     <div class="topBtns">
       <button class="btn" id="btnReload" type="button">↻ 새로고침</button>
@@ -203,9 +208,12 @@ textarea{resize:vertical;line-height:1.45}
     <section class="card" aria-label="명예의 전당 순위">
       <div class="hd"><h2>명예의 전당</h2><span id="countTxt" style="font-size:10px;color:var(--dim)"></span></div>
       <div class="hofTabs" id="hofTabs" role="tablist" aria-label="명예의 전당 종류">
-        <button class="htab on" type="button" data-htab="level">🏆 레벨 순위</button>
-        <button class="htab" type="button" data-htab="main">⚔️ 주무기 강화</button>
-        <button class="htab" type="button" data-htab="off">🛡️ 보조무기 강화</button>
+        <button class="htab on" type="button" data-htab="level">🏆 레벨</button>
+        <button class="htab" type="button" data-htab="main">⚔️ 주무기</button>
+        <button class="htab" type="button" data-htab="off">🛡️ 보조무기</button>
+        <button class="htab" type="button" data-htab="kills">💀 총 킬</button>
+        <button class="htab" type="button" data-htab="combo">🔥 연속 킬</button>
+        <button class="htab" type="button" data-htab="dmg">💥 최고 데미지</button>
       </div>
       <div class="filters" id="filters" role="tablist" aria-label="순위 필터">
         <button class="chip on" type="button" data-filter="all">전체</button>
@@ -223,7 +231,7 @@ textarea{resize:vertical;line-height:1.45}
       <div class="hd"><h2>🏆 기록 등록</h2></div>
       <div class="bd">
         <button class="btn gold oneclick" id="btnClipUpload" type="button">📋 클립보드에서 원클릭 업로드</button>
-        <p class="hint" style="margin:6px 0 8px">게임 미니앱 명예의 전당에서 <b>🚀 원클릭 업로드 코드 복사</b>를 누른 뒤 이 버튼 한 번이면 검증 → 등록 → 순위표 새로고침까지 끝나요.<br>같은 닉네임·직업으로 다시 올리면 <b>이전 기록은 자동 삭제</b>되고 <b>레벨·주무기·보조무기</b>가 한 번에 최신으로 교체됩니다.</p>
+        <p class="hint" style="margin:6px 0 8px">게임 미니앱 명예의 전당에서 <b>🚀 원클릭 업로드 코드 복사</b>를 누른 뒤 이 버튼 한 번이면 검증 → 등록 → 순위표 새로고침까지 끝나요.<br>같은 닉네임·직업으로 다시 올리면 <b>이전 기록은 자동 삭제</b>되고 <b>레벨·주무기·보조무기·총 킬·연속 킬·최고 데미지</b> 6종 기록이 한 번에 최신으로 교체됩니다.</p>
         <label class="field" for="fCode">
           <span class="lbl">또는 게임 기록 코드 직접 붙여넣기 (미니앱 명예의 전당 → 「🚀 원클릭 업로드 코드 복사」)</span>
           <textarea id="fCode" class="input codeBox" rows="3" placeholder="DSHOF1.… 서명이 포함된 기록 코드를 붙여넣으면 자동으로 검증됩니다"></textarea>
@@ -337,6 +345,46 @@ textarea{resize:vertical;line-height:1.45}
       '<span class="wfx-ico">' + kindSvg(w.kind) + '</span></span>';
   }
   function wpnOf(e, tab){ return tab === "main" ? e.mainWeapon : e.offhand; }
+  /* 스탯 3종 탭 (총 킬 · 연속 킬 · 최고 데미지) — 서버 entries의 숫자 필드 그대로 사용, 옛 기록은 0 */
+  var STAT_TABS = {
+    kills: { key: "totalKills", label: "총 처치", unit: "킬", empty: "총 처치" },
+    combo: { key: "bestComboKills", label: "최고 연속 킬", unit: "킬", empty: "최고 연속 킬" },
+    dmg: { key: "maxHitDmg", label: "단일 최고 데미지", unit: "", empty: "단일 최고 데미지" }
+  };
+  function isStatTab(tab){ return !!STAT_TABS[tab]; }
+  function statVal(e, tab){
+    var T = STAT_TABS[tab]; if (!T || !e) return 0;
+    var v = Math.round(Number(e[T.key]) || 0);
+    return v > 0 ? v : 0;
+  }
+  function statCmp(tab){
+    return function(a, b){
+      var A = statVal(a, tab), B = statVal(b, tab);
+      if (B !== A) return B - A;
+      if ((b.level || 0) !== (a.level || 0)) return (b.level || 0) - (a.level || 0);
+      return String(a.createdAt).localeCompare(String(b.createdAt));
+    };
+  }
+  function fmtKo(v){ try { return Math.round(v).toLocaleString("ko-KR"); } catch(e){ return String(Math.round(v)); } }
+  function statRow(e, rank, tab){
+    var T = STAT_TABS[tab], v = statVal(e, tab);
+    var row = el("div", "row srow" + (rank <= 3 ? " r" + rank : "") + (e.id && e.id === state.highlightId ? " me" : ""));
+    row.appendChild(el("div", "rk", "#" + rank));
+    var mid = el("div", "mid");
+    var nm = el("div", "nm");
+    nm.appendChild(el("b", "", e.nickname || "익명"));
+    nm.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
+    if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
+    nm.appendChild(el("span", "tag " + (e.alive ? "alive" : "dead"), e.alive ? "생존" : "전사"));
+    mid.appendChild(nm);
+    mid.appendChild(el("div", "sub", "Lv " + e.level + " · " + (DIFF_NAME[e.diff] || e.diff) + " · " + (e.zone || "알 수 없는 구역") + " · " + fmtDate(e.createdAt)));
+    row.appendChild(mid);
+    var rt = el("div", "rt");
+    rt.appendChild(el("div", "sv" + (v > 0 ? "" : " none"), v > 0 ? (fmtKo(v) + (T.unit ? " " + T.unit : "")) : "미기록"));
+    rt.appendChild(el("div", "slb", T.label));
+    row.appendChild(rt);
+    return row;
+  }
   function wpnCmp(tab){
     return function(a, b){
       var A = wpnOf(a, tab), B = wpnOf(b, tab);
@@ -463,10 +511,13 @@ textarea{resize:vertical;line-height:1.45}
     clearNode(listEl);
     var tab = state.tab || "level";
     var base = state.entries;
-    var ordered = (tab === "level") ? base.slice().sort(cmp) : base.slice().sort(wpnCmp(tab));
+    var ordered = (tab === "level") ? base.slice().sort(cmp) : (isStatTab(tab) ? base.slice().sort(statCmp(tab)) : base.slice().sort(wpnCmp(tab)));
     var shown = ordered.filter(function(e){ return matches(e, state.filter); });
     if (tab === "level") countTxt.textContent = "총 " + state.entries.length + "명";
-    else {
+    else if (isStatTab(tab)) {
+      var withS = 0; base.forEach(function(e){ if (statVal(e, tab) > 0) withS++; });
+      countTxt.textContent = "기록 " + withS + " / " + base.length + "명";
+    } else {
       var withW = 0; base.forEach(function(e){ if (wpnOf(e, tab)) withW++; });
       countTxt.textContent = "무기 " + withW + " / " + base.length + "명";
     }
@@ -474,7 +525,7 @@ textarea{resize:vertical;line-height:1.45}
     if (!state.entries.length){
       listEl.appendChild(el("div", "empty", tab === "level" ?
         "아직 명예의 전당이 비어 있어요. 첫 번째 전설이 되어 보세요!" :
-        "아직 무기 기록이 없어요. 미니앱 명예의 전당에서 「현재 캐릭터 기록」을 남기면 무기 강화 순위가 올라갑니다."));
+        "아직 기록이 없어요. 미니앱 명예의 전당에서 「현재 캐릭터 기록」을 남기면 순위가 올라갑니다."));
       return;
     }
     if (!shown.length){
@@ -483,7 +534,9 @@ textarea{resize:vertical;line-height:1.45}
     }
     shown.forEach(function(e){
       var rank = ordered.indexOf(e) + 1;
-      listEl.appendChild(tab === "level" ? levelRow(e, rank) : wpnRow(e, rank, tab));
+      if (tab === "level") listEl.appendChild(levelRow(e, rank));
+      else if (isStatTab(tab)) listEl.appendChild(statRow(e, rank, tab));
+      else listEl.appendChild(wpnRow(e, rank, tab));
     });
   }
 
@@ -502,7 +555,10 @@ textarea{resize:vertical;line-height:1.45}
       score: Number(e.score) || 0,
       createdAt: norm(e.createdAt),
       mainWeapon: normWpn(e.mainWeapon, true),
-      offhand: normWpn(e.offhand, false)
+      offhand: normWpn(e.offhand, false),
+      totalKills: Math.max(0, Math.round(Number(e.totalKills) || 0)),
+      bestComboKills: Math.max(0, Math.round(Number(e.bestComboKills) || 0)),
+      maxHitDmg: Math.max(0, Math.round(Number(e.maxHitDmg) || 0))
     };
   }
 
@@ -613,7 +669,10 @@ textarea{resize:vertical;line-height:1.45}
         score: Math.round(Number(o.s) || 0),
         createdAt: Number(o.t) || 0,
         mainWeapon: normWpn(o.w, true),
-        offhand: normWpn(o.o, false)
+        offhand: normWpn(o.o, false),
+        totalKills: Math.max(0, Math.min(100000000, Math.round(Number(o.k) || 0))),
+        bestComboKills: Math.max(0, Math.min(10000000, Math.round(Number(o.cb) || 0))),
+        maxHitDmg: Math.max(0, Math.min(1000000000, Math.round(Number(o.md) || 0)))
       };
     } catch (e) { return { err: BAD_MSG }; }
   }
@@ -653,6 +712,9 @@ textarea{resize:vertical;line-height:1.45}
       pvRow("생존/전사", rec.alive ? "생존" : "전사") +
       pvRow("도달 구역", escH(rec.zone)) +
       pvRow("점수", String(rec.score)) +
+      pvRow("총 처치", fmtKo(rec.totalKills)) +
+      pvRow("최고 연속 킬", fmtKo(rec.bestComboKills)) +
+      pvRow("단일 최고 데미지", fmtKo(rec.maxHitDmg)) +
       pvRow("기록 시각", fmtTs(rec.createdAt)) +
       pvRow("서명", '<span style="color:#8fe0a0">검증 통과</span>');
     if (pvw) pvw.innerHTML = wpnPreviewHtml(rec.mainWeapon, "주무기") + wpnPreviewHtml(rec.offhand, "보조무기");
@@ -684,7 +746,10 @@ textarea{resize:vertical;line-height:1.45}
       alive: rec.alive,
       zone: rec.zone,
       act: "act1",
-      score: rec.score
+      score: rec.score,
+      totalKills: rec.totalKills,
+      bestComboKills: rec.bestComboKills,
+      maxHitDmg: rec.maxHitDmg
     };
     state.busy = true;
     $("btnSubmit").disabled = true;
