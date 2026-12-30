@@ -3,7 +3,7 @@
  *
  * 시트: 던전 슬래시 명예의 전당
  *   ID: 1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI
- *   entries 탭: id | nickname | cls | level | diff | hc | alive | zone | act | score | createdAt | mainWeapon | offhand | totalKills | bestComboKills | maxHitDmg | mainFromBag | offFromBag | look
+ *   entries 탭: id | nickname | cls | level | diff | hc | alive | zone | act | score | createdAt | mainWeapon | offhand | totalKills | bestComboKills | maxHitDmg | mainFromBag | offFromBag | look | charName
  *   mainWeapon / offhand 열에는 주무기·보조무기 요약 JSON 이 들어간다(옛 기록은 빈 값 → 미등록).
  *   totalKills / bestComboKills / maxHitDmg 는 v5에서 추가된 6종 순위용 숫자(옛 기록은 빈 값 → 0).
  *   mainFromBag / offFromBag = 1 이면 장착 중이 아니라 가방에서 뽑은 최고 강화 무기(옛 기록·장착무기 = 0).
@@ -37,7 +37,7 @@
  */
 var SHEET_ID = '1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI';
 var SHEET_NAME = 'entries';
-var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg', 'mainFromBag', 'offFromBag', 'look'];
+var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg', 'mainFromBag', 'offFromBag', 'look', 'charName'];
 var CLASSES = ['warrior', 'mage', 'archer'];
 var DIFFS = ['normal', 'nm', 'hell'];
 var DIFF_BONUS = { normal: 0, nm: 300, hell: 800 };
@@ -97,7 +97,7 @@ function decodeWpn_(x, isMain) {
   var k = String(x.k || '').toLowerCase();
   var kinds = isMain ? ['sword', 'greatsword', 'axe', 'mace', 'spear', 'staff', 'bow'] : ['shield', 'tome', 'orb', 'quiver', 'dagger'];
   if (kinds.indexOf(k) < 0) k = isMain ? 'sword' : 'shield';
-  return { name: name, rarity: r, enh: e, score: s, base: Number(x.b) || 0, atk: Number(x.a) || 0, def: Number(x.d) || 0, kind: k, opts: opts };
+  return { name: name, rarity: r, enh: e, score: s, base: Number(x.b) || 0, atk: Number(x.a) || 0, def: Number(x.d) || 0, kind: k, opts: opts, evo: clampInt_(x.v, 0, 36) };
 }
 
 /* 착용 외형 요약(lk): [[slotIdx, rarity, enh], ...] — 없거나 옛 기록이면 null (직업 기본 모습) */
@@ -131,6 +131,7 @@ function decodeHofCode_(code) {
     return {
       id: clean_(o.i, 40),
       nickname: clean_(o.n, 16) || '익명',
+      charName: wpnClean_(o.cn, 14),
       cls: cls,
       level: lv,
       diff: DIFFS.indexOf(String(o.d)) >= 0 ? String(o.d) : 'normal',
@@ -227,7 +228,7 @@ function readEntries_() {
       cH = col('hc'), cA = col('alive'), cZ = col('zone'), cAct = col('act'), cS = col('score'), cT = col('createdAt'),
       cMW = col('mainWeapon'), cOW = col('offhand'),
       cTK = col('totalKills'), cCB = col('bestComboKills'), cMD = col('maxHitDmg'),
-      cMF = col('mainFromBag'), cOF = col('offFromBag'), cLK = col('look');
+      cMF = col('mainFromBag'), cOF = col('offFromBag'), cLK = col('look'), cNC = col('charName');
   var parseWpn_ = function (raw) {
     if (raw == null || raw === '') return null;
     if (typeof raw === 'object') return raw;
@@ -250,6 +251,7 @@ function readEntries_() {
     out.push({
       id: id,
       nickname: String(r[cN] == null ? '' : r[cN]) || '익명',
+      charName: cNC >= 0 ? String(r[cNC] == null ? '' : r[cNC]).trim().slice(0, 14) : '',
       cls: cls,
       level: level,
       diff: diff,
@@ -362,16 +364,17 @@ function hofSubmit_(data) {
     var totalKills = rec.totalKills || 0, bestComboKills = rec.bestComboKills || 0, maxHitDmg = rec.maxHitDmg || 0;
     var mainFromBag = rec.mainFromBag ? 1 : 0, offFromBag = rec.offFromBag ? 1 : 0;
     var look = rec.look || null;
+    var charName = wpnClean_(rec.charName, 14);
     var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt,
       mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : '',
-      totalKills, bestComboKills, maxHitDmg, mainFromBag, offFromBag, look ? JSON.stringify(look) : ''];
+      totalKills, bestComboKills, maxHitDmg, mainFromBag, offFromBag, look ? JSON.stringify(look) : '', charName];
     sh.appendRow(row);
     var entries = readEntries_();
     var rank = 0;
     for (var k = 0; k < entries.length; k++) { if (entries[k].id === id) { rank = k + 1; break; } }
     return json_({
       ok: true,
-      entry: { id: id, nickname: nickname, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg, mainFromBag: mainFromBag, offFromBag: offFromBag, look: look },
+      entry: { id: id, nickname: nickname, charName: charName, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg, mainFromBag: mainFromBag, offFromBag: offFromBag, look: look },
       rank: rank,
       count: entries.length,
       replaced: kill.length
@@ -452,6 +455,12 @@ function aucSanitizeItem_(x) {
   if (slot === 'offhand') { var ok = String(x.o || '').toLowerCase(); out.o = AUC_OFF_KINDS.indexOf(ok) >= 0 ? ok : 'shield'; }
   if (x.rn) out.rn = 1;
   if (x.on) out.on = wpnClean_(x.on, 40);
+  if (isW) {
+    var did = String(x.d == null ? '' : x.d).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+    if (did) out.d = did;                       // 원본 아이템 id — 외형(진화 스타일) 재현용
+    var evo = aucNum_(x.v, 0, 36, true);
+    if (evo > 0) out.v = evo;                   // 강화 티어 진화 외형 코드 1..36
+  }
   return out;
 }
 function aucItemScore_(it) {

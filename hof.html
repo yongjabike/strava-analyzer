@@ -203,6 +203,17 @@ textarea{resize:vertical;line-height:1.45}
 .pvDollBig canvas{display:block;width:100%;height:100%}
 .pvDollTxt{flex:1;min-width:0;font-size:10.5px;color:#b9c9b9;line-height:1.55}
 .pvDollTxt b{display:block;font-weight:normal;font-size:12px;color:var(--gold2)}
+/* ── HD 아트(ds_art.js — 게임과 같은 렌더러) ── */
+.hdIco{display:block;flex:0 0 48px;width:48px;height:48px;border-radius:7px;border:1px solid rgba(var(--c),.45);
+  background:radial-gradient(circle at 50% 50%,rgba(var(--c),.26),rgba(8,7,12,0) 72%);
+  image-rendering:auto}
+.pvWpn .hdIco{flex:0 0 56px;width:56px;height:56px}
+.cn{font-weight:normal;font-size:14.5px;color:#ffe9a8;letter-spacing:.2px}
+.who{font-size:10.5px;color:#b9adc8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.wsub .who,.strow .who{color:#a79cba}
+.dollWrap.row44{width:46px;height:69px}
+.dollWrap.row56{width:54px;height:81px}
+.pvDollBig{flex:0 0 112px;width:112px;height:168px}
 </style>
 </head>
 <body>
@@ -273,6 +284,7 @@ textarea{resize:vertical;line-height:1.45}
   </p>
 </div>
 
+<script src="./ds_art.js"></script>
 <script>
 (function(){
   "use strict";
@@ -344,21 +356,38 @@ textarea{resize:vertical;line-height:1.45}
       base: Number(x.b != null ? x.b : x.base) || 0,
       atk: Number(x.a != null ? x.a : x.atk) || 0,
       def: Number(x.d != null ? x.d : x.def) || 0,
-      kind: k, opts: opts };
+      kind: k, opts: opts, evo: Math.max(0, Math.min(36, Math.round(Number(x.v != null ? x.v : x.evo) || 0))) };
   }
-  function wfxHtml(w, large){
+  /* 게임과 같은 48px HD 장비 아이콘 — ds_art.js(iconCanvas) + 무기 종류·+5강 티어·진화 외형 코드(evo) 반영 */
+  function wpnIconKey(w, isMain){
+    var k = isMain ? ("w_" + (w.kind || "sword")) : ("o_" + (w.kind || "shield"));
     var t = Math.min(20, Math.max(0, Math.floor((w.enh || 0) / 5)));
-    var c = TIER_RGB[t] || TIER_RGB[0];
-    var extra = "";
-    if (t >= 2) extra += " fx-sp";
-    if (t >= 13) extra += " fx-ring";
-    if (t >= 18) extra += " fx-ring2";
-    if (t >= 15) extra += " fx-beam";
-    if (t >= 19) extra += " fx-star";
-    if (t >= 20) extra += " fx-halo";
-    return '<span class="wfx t' + t + ' r' + (w.rarity | 0) + (large ? " lg" : "") + extra + '" style="--c:' + c[0] + ',' + c[1] + ',' + c[2] + '">' +
-      '<i class="wfx-glow"></i><i class="wfx-ring"></i><i class="wfx-ring2"></i><i class="wfx-beam"></i><i class="wfx-sp"></i><i class="wfx-star"></i><i class="wfx-halo"></i>' +
-      '<span class="wfx-ico">' + kindSvg(w.kind) + '</span></span>';
+    if (t > 0) return k + "@" + t + "e" + ((w.evo | 0) || 0);
+    return k;
+  }
+  function wpnIconHtml(w, isMain){
+    var key = wpnIconKey(w, !!isMain);
+    var t = Math.min(20, Math.max(0, Math.floor((w.enh || 0) / 5)));
+    var col = TIER_RGB[t] || TIER_RGB[0];
+    return '<canvas class="hdIco" width="48" height="48" data-ico="' + escH(key) + '" style="--c:' + col[0] + ',' + col[1] + ',' + col[2] + '" role="img" aria-label="' + escH(w.name) + '"></canvas>';
+  }
+  function drawAllIcons(){
+    var cs = document.querySelectorAll("canvas.hdIco");
+    for (var i = 0; i < cs.length; i++){
+      var c = cs[i], key = c.getAttribute("data-ico");
+      try {
+        var src = (typeof iconCanvas === "function") ? iconCanvas(key) : null;
+        if (!src) continue;
+        var g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+        g.drawImage(src, 0, 0, c.width, c.height);
+      } catch (err){}
+    }
+  }
+  function whoText(e){
+    var cls = CLASS_NAME[e.cls] || e.cls;
+    if (e.charName) return e.charName + " (" + (e.nickname || "익명") + " · " + cls + " Lv " + e.level + ")";
+    return (e.nickname || "익명") + " · " + cls + " · Lv " + e.level;
   }
   function wpnOf(e, tab){ return tab === "main" ? e.mainWeapon : e.offhand; }
   /* ================= 캐릭터 착용 모습 (도트 캔버스 피규어) =================
@@ -372,7 +401,7 @@ textarea{resize:vertical;line-height:1.45}
   }
   function dollLookSummary(e){
     var cls = e.cls === "mage" ? "마법사" : e.cls === "archer" ? "궁수" : "전사";
-    var out = [cls];
+    var out = [(e.charName ? e.charName + " (" + (e.nickname || "익명") + ") — " : "") + cls];
     if (e.mainWeapon) out.push((e.mainFromBag ? "가방 최고 주무기 " : "주무기 ") + e.mainWeapon.name + " +" + e.mainWeapon.enh + "강");
     if (e.offhand) out.push((e.offFromBag ? "가방 최고 보조무기 " : "보조무기 ") + e.offhand.name + " +" + e.offhand.enh + "강");
     var look = dollLookMap(e.look);
@@ -381,150 +410,32 @@ textarea{resize:vertical;line-height:1.45}
     if (arm.length) out.push("착용 외형: " + arm.join(" · "));
     return out;
   }
+  /* ================= 캐릭터 착용 모습 — 게임 미니앱과 100% 같은 HD 페이퍼돌 (ds_art.js) =================
+     drawPaperdoll(cv, p) = 게임 p5_ui.js 의 바로 그 렌더러: 7.2등신 HD 캐릭터 + 실제 주무기/보조무기
+     스프라이트 + +5강(20단계) 티어 아우라·이펙트. 미니앱 ♾ 캐릭터와 같은 그림을 그린다. */
+  function dollItemFromWpn(w, slot, evo){
+    if (!w || !w.name) return null;
+    return { id: "", slot: slot, name: w.name, rar: w.rarity | 0, enh: w.enh | 0,
+      weaponKind: slot === "main" ? (w.kind || "sword") : undefined,
+      offhandKind: slot === "offhand" ? (w.kind || "shield") : undefined,
+      __evo: evo | 0 };
+  }
+  function dollPFromEntry(e){
+    var cls = e.cls === "mage" || e.cls === "archer" ? e.cls : "warrior";
+    return { cls: cls, equipped: {
+      main: dollItemFromWpn(e.mainWeapon, "main", e.mainWeapon && e.mainWeapon.evo),
+      offhand: dollItemFromWpn(e.offhand, "offhand", e.offhand && e.offhand.evo) } };
+  }
   function drawDoll(cv, e){
     if (!cv || !cv.getContext) return;
-    var g = cv.getContext("2d"), W = cv.width, H = cv.height;
-    g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
+    if (typeof drawPaperdoll !== "function") return;
     e = e || {};
-    var cls = e.cls === "mage" || e.cls === "archer" ? e.cls : "warrior";
-    var mw = e.mainWeapon, ow = e.offhand;
-    var look = dollLookMap(e.look);
-    var tint = cls === "mage" ? "150,110,240" : cls === "archer" ? "90,190,110" : "110,150,220";
-    var grd = g.createRadialGradient(W / 2, H * 0.5, 1, W / 2, H * 0.5, W * 0.75);
-    grd.addColorStop(0, "rgba(" + tint + ",0.42)"); grd.addColorStop(0.55, "rgba(" + tint + ",0.13)"); grd.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = grd; g.fillRect(0, 0, W, H);
-    var cell = Math.max(2, Math.floor(W / 28));
-    var gw = 28 * cell, gh = 38 * cell;
-    var ox = Math.round((W - gw) / 2), oy = Math.round((H - gh) / 2 + cell * 0.6);
-    function px(x, y, w, h, c){ if (!c) return; g.fillStyle = c; g.fillRect(ox + x * cell, oy + y * cell, w * cell, h * cell); }
-    var C = cls === "mage" ? { pri: "#7a5fd0", sec: "#3d2f76", hi: "#b79bff", trim: "#ffd84a", skin: "#f0c79a", boot: "#2a2050", dark: "#1a1220" }
-          : cls === "archer" ? { pri: "#3f9c5c", sec: "#235a38", hi: "#7fe39a", trim: "#e8c07a", skin: "#f0c79a", boot: "#4a3520", dark: "#1a1220" }
-          : { pri: "#7f93b8", sec: "#3f4d6e", hi: "#c4d2ee", trim: "#e8c07a", skin: "#f0c79a", boot: "#4a3c34", dark: "#1a1220" };
-    var helmR = look[0] ? DOLL_RAR_COL[Math.max(0, Math.min(3, look[0].r))] : null;
-    var chestR = look[1] ? DOLL_RAR_COL[Math.max(0, Math.min(3, look[1].r))] : null;
-    var pantsR = look[2] ? DOLL_RAR_COL[Math.max(0, Math.min(3, look[2].r))] : null;
-    var bootsR = look[3] ? DOLL_RAR_COL[Math.max(0, Math.min(3, look[3].r))] : null;
-    // 발밑 그림자
-    g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.ellipse(ox + 14 * cell, oy + 36.4 * cell, 11 * cell, 1.7 * cell, 0, 0, 6.2832); g.fill();
-    if (cls === "warrior"){
-      px(10,5,8,1,C.pri); px(9,6,10,4,C.pri); px(10,10,8,1,C.sec);
-      px(10,5,8,1,helmR||C.hi); px(13,3,2,2,C.trim); px(14,1,1,2,C.trim);
-      px(11,8,6,3,C.skin); px(12,9,1,1,C.dark); px(15,9,1,1,C.dark);
-      px(13,11,2,1,C.skin);
-      px(7,12,14,3,C.pri); px(7,13,3,2,C.sec); px(18,13,3,2,C.sec); px(7,13,3,1,chestR||C.hi); px(18,13,3,1,chestR||C.hi);
-      px(10,12,8,10,C.pri); px(10,14,8,1,chestR||C.hi); px(13,15,2,6,C.hi); px(13,21,2,1,C.trim);
-      px(10,21,8,1,C.trim); px(10,22,8,1,C.sec);
-      px(6,15,3,7,C.sec); px(19,15,3,7,C.sec);
-      px(10,23,3,7,C.sec); px(15,23,3,7,C.sec); px(10,23,8,1,pantsR||C.sec);
-      px(9,31,4,4,C.boot); px(15,31,4,4,C.boot); px(9,31,4,1,bootsR||C.trim); px(15,31,4,1,bootsR||C.trim);
-    } else if (cls === "mage"){
-      px(13,1,2,1,C.pri); px(12,2,4,1,C.pri); px(11,3,6,1,C.pri); px(10,4,8,1,C.pri); px(9,5,10,1,C.pri); px(8,6,12,1,C.pri);
-      px(6,7,16,1,C.pri); px(6,7,16,1,helmR||C.trim); px(8,8,12,1,C.sec);
-      px(11,9,6,3,C.skin); px(12,10,1,1,C.dark); px(15,10,1,1,C.dark); px(13,12,2,1,C.skin);
-      px(9,13,10,6,C.pri); px(8,19,12,8,C.pri); px(7,27,14,7,C.pri);
-      px(10,14,8,1,chestR||C.hi); px(13,15,2,17,C.hi); px(8,21,12,1,C.trim); px(13,34,2,3,C.hi);
-      px(6,14,3,7,C.sec); px(19,14,3,7,C.sec);
-      px(9,34,4,2,C.boot); px(15,34,4,2,C.boot); px(9,34,4,1,bootsR||C.trim); px(15,34,4,1,bootsR||C.trim);
-    } else {
-      px(10,4,8,1,C.pri); px(9,5,10,5,C.pri); px(10,10,8,1,C.sec); px(9,5,10,1,helmR||C.hi);
-      px(11,8,6,3,C.skin); px(12,9,1,1,C.dark); px(15,9,1,1,C.dark);
-      px(7,12,3,15,C.sec); px(18,12,3,15,C.sec);
-      px(10,12,8,10,C.pri); px(10,14,8,1,chestR||C.hi); px(13,16,2,5,C.hi); px(10,21,8,1,C.trim);
-      px(7,14,3,8,C.sec); px(18,14,3,8,C.sec);
-      px(10,22,3,8,C.sec); px(15,22,3,8,C.sec); px(10,22,8,1,pantsR||C.sec);
-      px(9,30,4,5,C.boot); px(15,30,4,5,C.boot); px(9,30,4,1,bootsR||C.trim); px(15,30,4,1,bootsR||C.trim);
-      // 화살통 (등 뒤)
-      px(19,10,3,7,"#6a4a2a"); px(19,10,3,1,"#c9a66a"); px(19,8,1,2,"#e6e0d4"); px(21,7,1,3,"#e6e0d4");
-    }
-    // ---- 강화 티어 오라 (+5강 단위) ----
-    function tierRGB(t){ return TIER_RGB[Math.max(0, Math.min(20, t | 0))] || TIER_RGB[0]; }
-    function aura(x, y, r, t){
-      if (!(t > 0)) return;
-      var c = tierRGB(t);
-      var gr = g.createRadialGradient(x, y, 1, x, y, r);
-      gr.addColorStop(0, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.55)");
-      gr.addColorStop(0.55, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.2)");
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
-      if (t >= 4){ g.strokeStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0.85)"; g.lineWidth = Math.max(1, cell * 0.3); g.setLineDash([cell * 1.2, cell * 1.4]); g.beginPath(); g.arc(x, y, r * 0.72, 0, 6.2832); g.stroke(); g.setLineDash([]); }
-      if (t >= 20){ var rc = ["#ff5a5a", "#ffc850", "#78f08c", "#5ac8ff", "#9678ff", "#ff78dc"];
-        for (var i = 0; i < 6; i++){ g.strokeStyle = rc[i]; g.lineWidth = Math.max(1, cell * 0.35); g.beginPath(); g.arc(x, y, r * 0.9, i * 1.047, (i + 0.82) * 1.047); g.stroke(); } }
-      g.fillStyle = "#ffffff";
-      for (var s = 0; s < 4; s++){ var a = s * 1.57 + t * 0.37; g.fillRect(Math.round(x + Math.cos(a) * r * 0.55), Math.round(y + Math.sin(a) * r * 0.55), Math.max(1.5, cell * 0.4), Math.max(1.5, cell * 0.4)); }
-    }
-    // ---- 무기 (벡터, unit = cell) ----
-    function weaponPath(hx, hy, kind, color, ang, unit){
-      g.save(); g.translate(hx, hy); g.rotate(ang);
-      g.lineCap = "round"; g.lineJoin = "round";
-      var dark = "rgba(10,8,16,.7)";
-      function blade(len, w, tip){
-        g.fillStyle = dark; g.fillRect(-w / 2 - 1, -len * unit - 1, w + 2, len * unit + 2);
-        g.fillStyle = color; g.fillRect(-w / 2, -len * unit, w, len * unit);
-        if (tip){ g.beginPath(); g.moveTo(-w / 2, -len * unit); g.lineTo(0, -len * unit - w * 1.5); g.lineTo(w / 2, -len * unit); g.closePath(); g.fillStyle = color; g.fill(); }
-        g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(-w / 2 + 0.5, -len * unit + 1, Math.max(1, w * 0.25), Math.max(1, len * unit - 3));
-      }
-      if (kind === "sword"){ blade(8, 3, true); g.fillStyle = "#c9a66a"; g.fillRect(-4, -1, 8, 2.4); g.fillStyle = "#5a3a24"; g.fillRect(-1.2, 1.2, 2.4, 3.2); }
-      else if (kind === "greatsword"){ blade(10, 5, true); g.fillStyle = "#c9a66a"; g.fillRect(-5.5, -1, 11, 2.6); g.fillStyle = "#5a3a24"; g.fillRect(-1.4, 1.5, 2.8, 3.8); }
-      else if (kind === "axe"){ g.fillStyle = "#5a3a24"; g.fillRect(-1.2, -9 * unit, 2.4, 11 * unit); g.fillStyle = color;
-        g.beginPath(); g.moveTo(1, -8.6 * unit); g.quadraticCurveTo(5.4 * unit, -7 * unit, 4.6 * unit, -4.2 * unit); g.quadraticCurveTo(3 * unit, -5.6 * unit, 1, -5.4 * unit); g.closePath(); g.fill();
-        g.beginPath(); g.moveTo(-1, -8.6 * unit); g.quadraticCurveTo(-5.4 * unit, -7 * unit, -4.6 * unit, -4.2 * unit); g.quadraticCurveTo(-3 * unit, -5.6 * unit, -1, -5.4 * unit); g.closePath(); g.fill(); }
-      else if (kind === "mace"){ g.fillStyle = "#5a3a24"; g.fillRect(-1.2, -8 * unit, 2.4, 10 * unit); g.fillStyle = color; g.beginPath(); g.arc(0, -9.2 * unit, 2.9 * unit, 0, 6.2832); g.fill();
-        g.fillStyle = "rgba(255,255,255,.5)"; g.beginPath(); g.arc(-0.9 * unit, -10.1 * unit, 0.9 * unit, 0, 6.2832); g.fill(); }
-      else if (kind === "spear"){ g.fillStyle = "#6a4a2a"; g.fillRect(-1, -10 * unit, 2, 13 * unit); blade(11, 2.8, true); }
-      else if (kind === "staff"){ g.fillStyle = "#6a4a2a"; g.fillRect(-1.2, -9.5 * unit, 2.4, 13 * unit); g.fillStyle = color; g.beginPath(); g.arc(0, -10.6 * unit, 2.7 * unit, 0, 6.2832); g.fill();
-        g.fillStyle = "rgba(255,255,255,.8)"; g.beginPath(); g.arc(-0.8 * unit, -11.5 * unit, 0.9 * unit, 0, 6.2832); g.fill(); }
-      else if (kind === "bow"){ g.strokeStyle = color; g.lineWidth = Math.max(2, 0.75 * unit); g.beginPath(); g.arc(-2.2 * unit, 0, 9.4 * unit, -1.22, 1.22); g.stroke();
-        g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = Math.max(1, 0.25 * unit); g.beginPath(); g.moveTo(-2.2 * unit + Math.cos(-1.22) * 9.4 * unit, Math.sin(-1.22) * 9.4 * unit); g.lineTo(-2.2 * unit + Math.cos(1.22) * 9.4 * unit, Math.sin(1.22) * 9.4 * unit); g.stroke(); }
-      g.restore();
-    }
-    function offhandPath(hx, hy, kind, color, unit){
-      g.save(); g.translate(hx, hy);
-      var dark = "rgba(10,8,16,.7)";
-      if (kind === "shield"){
-        var w = 5.6 * unit, h = 6.6 * unit;
-        g.fillStyle = dark; g.beginPath(); g.moveTo(0, -h/2 - 1.5); g.lineTo(w/2 + 1.5, -h/4); g.quadraticCurveTo(w/2 + 1.5, h/3, 0, h/2 + 1.5); g.quadraticCurveTo(-w/2 - 1.5, h/3, -w/2 - 1.5, -h/4); g.closePath(); g.fill();
-        g.fillStyle = color; g.beginPath(); g.moveTo(0, -h/2); g.lineTo(w/2, -h/4); g.quadraticCurveTo(w/2, h/3, 0, h/2); g.quadraticCurveTo(-w/2, h/3, -w/2, -h/4); g.closePath(); g.fill();
-        g.fillStyle = "rgba(10,8,16,.45)"; g.beginPath(); g.moveTo(0, -h/2 + 2); g.lineTo(w/2 - 2, -h/4 + 1.5); g.quadraticCurveTo(w/2 - 2, h/3 - 2, 0, h/2 - 2.5); g.quadraticCurveTo(-w/2 + 2, h/3 - 2, -w/2 + 2, -h/4 + 1.5); g.closePath(); g.fill();
-      } else if (kind === "tome"){
-        g.fillStyle = dark; g.fillRect(-3.2 * unit - 1, -4.2 * unit - 1, 6.4 * unit + 2, 8.4 * unit + 2);
-        g.fillStyle = color; g.fillRect(-3.2 * unit, -4.2 * unit, 6.4 * unit, 8.4 * unit);
-        g.fillStyle = "rgba(10,8,16,.5)"; g.fillRect(-2 * unit, -3.2 * unit, 4 * unit, 6.4 * unit);
-        g.fillStyle = "#ffe9a8"; g.fillRect(-0.5 * unit, -2 * unit, 1 * unit, 3.4 * unit); g.fillRect(-1.7 * unit, -1.1 * unit, 3.4 * unit, 1 * unit);
-      } else if (kind === "orb"){
-        g.fillStyle = dark; g.beginPath(); g.arc(0, 0, 3.4 * unit + 1.5, 0, 6.2832); g.fill();
-        var og = g.createRadialGradient(-0.8 * unit, -1 * unit, 1, 0, 0, 3.4 * unit); og.addColorStop(0, "#ffffff"); og.addColorStop(0.4, color); og.addColorStop(1, "rgba(20,16,40,.9)");
-        g.fillStyle = og; g.beginPath(); g.arc(0, 0, 3.4 * unit, 0, 6.2832); g.fill();
-      } else if (kind === "quiver"){
-        g.fillStyle = dark; g.fillRect(-2 * unit - 1, -3.4 * unit - 1, 4 * unit + 2, 7 * unit + 2);
-        g.fillStyle = "#6a4a2a"; g.fillRect(-2 * unit, -3.4 * unit, 4 * unit, 7 * unit); g.fillStyle = color; g.fillRect(-2 * unit, -3.4 * unit, 4 * unit, 1 * unit);
-        g.strokeStyle = "#e6e0d4"; g.lineWidth = Math.max(1, 0.3 * unit); g.beginPath(); g.moveTo(-1.3 * unit, -3.4 * unit); g.lineTo(-1.6 * unit, -5.4 * unit); g.moveTo(0.2 * unit, -3.4 * unit); g.lineTo(0.2 * unit, -5.8 * unit); g.moveTo(1.4 * unit, -3.4 * unit); g.lineTo(1.7 * unit, -5.4 * unit); g.stroke();
-      } else if (kind === "dagger"){ weaponPath(hx, hy, "sword", color, -0.85, unit * 0.62); }
-      g.restore();
-    }
-    // 주무기 — 오른손 (오른쪽 위로 들고 있음)
-    if (mw && mw.name){
-      var tkm = Math.min(20, Math.floor((mw.enh || 0) / 5));
-      var wx = ox + 23 * cell, wy = oy + 21 * cell;
-      aura(ox + 21.5 * cell, oy + 10 * cell, 7.6 * cell, tkm);
-      var wcol = RAR_COLOR[mw.rarity] || DOLL_RAR_COL[0];
-      var wang = mw.kind === "bow" ? 0 : mw.kind === "staff" ? -0.16 : mw.kind === "spear" ? -0.18 : -0.34;
-      if (mw.kind === "bow"){ wx = ox + 22.2 * cell; wy = oy + 19 * cell; }
-      weaponPath(wx, wy, mw.kind || "sword", wcol, wang, cell * 0.86);
-    }
-    // 보조무기 — 왼손 (왼쪽)
-    if (ow && ow.name){
-      var tko = Math.min(20, Math.floor((ow.enh || 0) / 5));
-      var ocol = RAR_COLOR[ow.rarity] || DOLL_RAR_COL[0];
-      var ohx = ox + 4.8 * cell, ohy = oy + 19.5 * cell;
-      aura(ox + 5 * cell, oy + 19 * cell, 5.4 * cell, tko);
-      if (ow.kind === "dagger"){ ohx = ox + 5.4 * cell; ohy = oy + 22 * cell; }
-      offhandPath(ohx, ohy, ow.kind || "shield", ocol, cell * 0.86);
-    }
+    drawPaperdoll(cv, dollPFromEntry(e));
   }
   function dollEl(e, big){
     var wrap = el("div", "dollWrap " + (big ? "row56" : "row44"));
     var cv = document.createElement("canvas");
-    cv.width = big ? 112 : 84; cv.height = big ? 152 : 114;
+    cv.width = 128; cv.height = 192;
     wrap.appendChild(cv);
     try { drawDoll(cv, e); } catch (err){}
     wrap.title = dollLookSummary(e || {}).join(" · ");
@@ -558,7 +469,8 @@ textarea{resize:vertical;line-height:1.45}
     row.appendChild(dollEl(e, false));
     var mid = el("div", "mid");
     var nm = el("div", "nm");
-    nm.appendChild(el("b", "", e.nickname || "익명"));
+    nm.appendChild(el("b", e.charName ? "cn" : "", e.charName || e.nickname || "익명"));
+    nm.appendChild(el("span", "who", e.charName ? ("(" + (e.nickname || "익명") + " · " + (CLASS_NAME[e.cls] || e.cls) + " Lv " + e.level + ")") : ("· " + (CLASS_NAME[e.cls] || e.cls) + " Lv " + e.level)));
     nm.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
     if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
     nm.appendChild(el("span", "tag " + (e.alive ? "alive" : "dead"), e.alive ? "생존" : "전사"));
@@ -624,7 +536,8 @@ textarea{resize:vertical;line-height:1.45}
     row.appendChild(dollEl(e, false));
     var mid = el("div", "mid");
     var nm = el("div", "nm");
-    nm.appendChild(el("b", "", e.nickname || "익명"));
+    nm.appendChild(el("b", e.charName ? "cn" : "", e.charName || e.nickname || "익명"));
+    nm.appendChild(el("span", "who", e.charName ? ("(" + (e.nickname || "익명") + " · " + (CLASS_NAME[e.cls] || e.cls) + " Lv " + e.level + ")") : ("· " + (CLASS_NAME[e.cls] || e.cls) + " Lv " + e.level)));
     nm.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
     if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
     nm.appendChild(el("span", "tag " + (e.alive ? "alive" : "dead"), e.alive ? "생존" : "전사"));
@@ -650,7 +563,8 @@ textarea{resize:vertical;line-height:1.45}
     if (!w){
       var mid0 = el("div", "mid");
       var nm0 = el("div", "wname");
-      nm0.appendChild(el("b", "", e.nickname || "익명"));
+      nm0.appendChild(el("b", e.charName ? "cn" : "", e.charName || e.nickname || "익명"));
+      nm0.appendChild(el("span", "who", e.charName ? ("(" + (e.nickname || "익명") + " · " + (CLASS_NAME[e.cls] || e.cls) + " Lv " + e.level + ")") : ("· " + (CLASS_NAME[e.cls] || e.cls) + " Lv " + e.level)));
       nm0.appendChild(el("span", "tag", CLASS_NAME[e.cls] || e.cls));
       if (e.hc) nm0.appendChild(el("span", "tag hc", "💀 하드코어"));
       mid0.appendChild(nm0);
@@ -662,9 +576,9 @@ textarea{resize:vertical;line-height:1.45}
       return row;
     }
     var t = Math.min(20, Math.max(0, Math.floor((w.enh || 0) / 5)));
-    var wrap = el("span", "wfxWrap");
-    wrap.innerHTML = wfxHtml(w, false);
-    if (wrap.firstChild) row.appendChild(wrap.firstChild);
+    var icoWrap = el("span", "icoWrap");
+    icoWrap.innerHTML = wpnIconHtml(w, tab === "main");
+    if (icoWrap.firstChild) row.appendChild(icoWrap.firstChild);
     var mid = el("div", "mid");
     var nm = el("div", "wname");
     var nb = el("b", "", w.name);
@@ -675,7 +589,7 @@ textarea{resize:vertical;line-height:1.45}
     if (e.hc) nm.appendChild(el("span", "tag hc", "💀 하드코어"));
     if (tab === "main" ? e.mainFromBag : e.offFromBag) nm.appendChild(el("span", "tag bag", "🎒 가방 최고 강화"));
     mid.appendChild(nm);
-    mid.appendChild(el("div", "wsub", (e.nickname || "익명") + " · " + (CLASS_NAME[e.cls] || e.cls) + " · Lv " + e.level + " · " + (DIFF_NAME[e.diff] || e.diff) + " · " + fmtDate(e.createdAt)));
+    mid.appendChild(el("div", "wsub", whoText(e) + " · " + (DIFF_NAME[e.diff] || e.diff) + " · " + fmtDate(e.createdAt)));
     var stat = tab === "main" ? ("공격력 " + fmtNum(w.atk)) : ("방어력 " + fmtNum(w.def) + (w.atk ? (" · 공격력 " + fmtNum(w.atk)) : ""));
     var st = el("div", "wstat");
     st.innerHTML = "무기 점수 <b>" + w.score + "</b> · " + stat;
@@ -728,6 +642,7 @@ textarea{resize:vertical;line-height:1.45}
       else if (isStatTab(tab)) listEl.appendChild(statRow(e, rank, tab));
       else listEl.appendChild(wpnRow(e, rank, tab));
     });
+    drawAllIcons();
   }
 
   function normalize(e){
@@ -735,6 +650,7 @@ textarea{resize:vertical;line-height:1.45}
     return {
       id: norm(e.id),
       nickname: norm(e.nickname) || "익명",
+      charName: trimStr(norm(e.charName)).slice(0, 14),
       cls: norm(e.cls),
       level: Number(e.level) || 1,
       diff: norm(e.diff) || "normal",
@@ -853,6 +769,7 @@ textarea{resize:vertical;line-height:1.45}
         code: s,
         id: norm(o.i).slice(0, 40),
         nickname: norm(o.n).slice(0, 16) || "익명",
+        charName: trimStr(norm(o.cn)).slice(0, 14),
         cls: cls,
         level: lv,
         diff: (o.d === "nm" || o.d === "hell") ? o.d : "normal",
@@ -883,7 +800,7 @@ textarea{resize:vertical;line-height:1.45}
     if (!w) return '<div class="pvWpn miss">' + label + ' — <b>미등록</b> (옛 기록이거나 미장착)';
     var stat = label === "주무기" ? ("공격력 " + fmtNum(w.atk)) : ("방어력 " + fmtNum(w.def) + (w.atk ? (" · 공격력 " + fmtNum(w.atk)) : ""));
     var ops = (w.opts || []).map(function(kv){ return '<span class="wopt">' + escH(optText(kv[0], kv[1])) + '</span>'; }).join("");
-    return '<div class="pvWpn">' + wfxHtml(w, true) +
+    return '<div class="pvWpn">' + wpnIconHtml(w, label === "주무기") +
       '<div class="pwm"><div class="pwLabel">' + label + ' 강화</div>' +
       '<div class="pwName"><b style="color:' + (RAR_COLOR[w.rarity] || "") + '">' + escH(w.name) + '</b>' +
       '<span class="rtag r' + (w.rarity | 0) + '">' + (RAR_NAME[w.rarity] || "일반") + '</span>' +
@@ -900,9 +817,10 @@ textarea{resize:vertical;line-height:1.45}
     var pd = $("pvDoll"), pdt = $("pvDollTxt");
     if (!rec){ box.className = "pvBox hidden"; grid.innerHTML = ""; if (pvw) pvw.innerHTML = ""; if (pdt) pdt.innerHTML = ""; btn.disabled = true; return; }
     box.className = "pvBox";
-    if (pd){ try { pd.width = 112; pd.height = 152; drawDoll(pd, rec); } catch (err){} }
+    if (pd){ try { pd.width = 128; pd.height = 192; drawDoll(pd, rec); } catch (err){} }
     if (pdt){ var ds = dollLookSummary(rec); pdt.innerHTML = "<b>" + escH(ds[0]) + " — 캐릭터 착용 모습</b>" + ds.slice(1).map(escH).join("<br>"); }
     grid.innerHTML =
+      pvRow("캐릭터 이름", rec.charName ? escH(rec.charName) : '<span style="color:#8a7f9c">— (옛 기록)</span>') +
       pvRow("닉네임", escH(rec.nickname)) +
       pvRow("직업", CLASS_NAME[rec.cls] || rec.cls) +
       pvRow("레벨", "Lv " + rec.level) +
@@ -917,6 +835,7 @@ textarea{resize:vertical;line-height:1.45}
       pvRow("기록 시각", fmtTs(rec.createdAt)) +
       pvRow("서명", '<span style="color:#8fe0a0">검증 통과</span>');
     if (pvw) pvw.innerHTML = wpnPreviewHtml(rec.mainWeapon, "주무기") + wpnPreviewHtml(rec.offhand, "보조무기");
+    drawAllIcons();
     btn.disabled = false;
   }
 

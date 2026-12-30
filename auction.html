@@ -160,6 +160,10 @@ textarea{resize:vertical;line-height:1.45}
   .lot .price{font-size:13px}
   .pvGrid{grid-template-columns:1fr}
 }
+canvas.ico.hdIco{display:block;flex:0 0 52px;width:52px;height:52px;padding:2px;image-rendering:auto}
+.pvItem canvas.ico.hdIco{flex:0 0 56px;width:56px;height:56px}
+.lot .ico canvas,.pvItem .ico canvas{width:100%;height:100%}
+@media (max-width:420px){ canvas.ico.hdIco{flex-basis:46px;width:46px;height:46px} }
 </style>
 </head>
 <body>
@@ -283,10 +287,11 @@ textarea{resize:vertical;line-height:1.45}
   </div>
 </div>
 
+<script src="./ds_art.js"></script>
 <script>
 (function(){
   "use strict";
-  /* Google Apps Script 웹 앱 (던전 슬래시 명예의 전당 + 경매장 · v6)
+  /* Google Apps Script 웹 앱 (던전 슬래시 명예의 전당 + 경매장 · v7)
      ※ hof.html 과 같은 배포 URL (배포 ID 가 같으면 /exec 주소도 같다) */
   var GAS_URL = "https://script.google.com/macros/s/AKfycbw3mW61-p-uqqit2TlrcfEoFi9VmwRHkKZYpZ7IC5u8qhnUYQVaqQaVYdsszP8PoQ4X/exec";
 
@@ -354,7 +359,9 @@ textarea{resize:vertical;line-height:1.45}
     var st = {};
     ["atk","hp","def","crit","critd","leech","ml","aspd","mspd","cdr","gold","kb"].forEach(function(k){ st[k] = ((b[k] || 0) + (a[k] || 0)) * mul; });
     var score = Math.round(st.atk*2.2 + st.hp*0.16 + st.def*1.1 + st.crit*3.4 + st.critd*0.35 + st.leech*5 + st.ml*2.6 + st.aspd*1.6 + st.mspd*1.2 + st.cdr*1.8 + st.kb*0.35 + st.gold*0.12);
-    return { slot: slot, rar: r, name: name, enh: e, kind: kind, base: b, aff: a, stats: st, score: score, renamed: !!x.rn, origName: norm(x.on) };
+    var itemId = String(x.d || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24);
+    var evo = Math.max(0, Math.min(36, Math.round(Number(x.v) || 0)));
+    return { slot: slot, rar: r, name: name, enh: e, kind: kind, base: b, aff: a, stats: st, score: score, renamed: !!x.rn, origName: norm(x.on), id: itemId, evo: evo };
   }
   function weaponClassOf(it){
     if (!it) return null;
@@ -362,12 +369,33 @@ textarea{resize:vertical;line-height:1.45}
     if (it.slot === "offhand") return (it.kind === "orb" || it.kind === "tome") ? "mage" : it.kind === "quiver" ? "archer" : "warrior";
     return null;
   }
+  /* 게임과 같은 48px HD 장비 아이콘 — ds_art.js(iconCanvas + itemIconKey) · 무기 종류·+5강 티어·진화 외형(evo) 반영 */
+  function aucIconKey(it){
+    if (it.slot === "main" || it.slot === "offhand"){
+      var k = (it.slot === "main" ? "w_" : "o_") + it.kind;
+      var t = Math.min(20, Math.max(0, Math.floor((it.enh || 0) / 5)));
+      if (t > 0) return k + "@" + t + "e" + ((it.evo | 0) || 0);
+      return k;
+    }
+    return (typeof SLOTS !== "undefined" && SLOTS[it.slot]) ? SLOTS[it.slot].icon : "atk";
+  }
   function itemIconHtml(it){
-    var c = RAR_COLOR[it.rar] || RAR_COLOR[0];
-    var t = Math.min(20, Math.floor(it.enh / 5));
+    var t = Math.min(20, Math.max(0, Math.floor((it.enh || 0) / 5)));
     var tc = TIER_RGB[t] || TIER_RGB[0];
-    var inner = (it.slot === "main" || it.slot === "offhand") ? kindSvg(it.kind) : ('<span>' + (SLOT_ICON[it.slot] || "❔") + '</span>');
-    return '<div class="ico" style="--c:' + tc[0] + ',' + tc[1] + ',' + tc[2] + ';color:' + c + '">' + inner + '</div>';
+    return '<canvas class="ico hdIco" width="48" height="48" data-ico="' + escH(aucIconKey(it)) + '" style="--c:' + tc[0] + ',' + tc[1] + ',' + tc[2] + '" role="img" aria-label="' + escH(it.name) + '"></canvas>';
+  }
+  function drawAucIcons(){
+    var cs = document.querySelectorAll("canvas.hdIco");
+    for (var i = 0; i < cs.length; i++){
+      var c = cs[i], key = c.getAttribute("data-ico");
+      try {
+        var src = (typeof iconCanvas === "function") ? iconCanvas(key) : null;
+        if (!src) continue;
+        var g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+        g.drawImage(src, 0, 0, c.width, c.height);
+      } catch (err){}
+    }
   }
   function statsHtml(it){
     var parts = [];
@@ -499,6 +527,7 @@ textarea{resize:vertical;line-height:1.45}
     if (!state.listings.length){ listEl.appendChild(el("div", "empty", "아직 경매장에 올라온 매물이 없어요.<br>게임에서 아이템 상세 → 🛒 경매장 등록으로 첫 매물을 올려 보세요!")); return; }
     if (!shown.length){ listEl.appendChild(el("div", "empty", "이 필터에 해당하는 매물이 없어요.")); return; }
     shown.forEach(function(L){ listEl.appendChild(lotEl(L)); });
+    drawAucIcons();
   }
 
   /* ═══════════ DSAUC1 등록 코드 (서명 검증 · 미리보기) ═══════════ */
@@ -563,6 +592,7 @@ textarea{resize:vertical;line-height:1.45}
     $g("regPvStats").innerHTML = (st ? '<div class="stats" style="font-size:11px;color:#cfd3e2">' + st + '</div>' : "") + optsHtml(it);
     btn.disabled = false; vbtn.disabled = false;
     $g("regOut").className = "codeOut hidden";
+    drawAucIcons();
   }
   function verifyRegCode(){
     var res = decodeRegCode($g("regCode").value);
@@ -666,6 +696,7 @@ textarea{resize:vertical;line-height:1.45}
     $g("buyCancel").addEventListener("click", closeBuyModal);
     $g("buyGo").addEventListener("click", confirmBuy);
     $g("buyModal").classList.remove("hidden");
+    drawAucIcons();
   }
   function closeBuyModal(){ $g("buyModal").classList.add("hidden"); state.pendingBuy = null; }
   function confirmBuy(){
@@ -772,6 +803,7 @@ textarea{resize:vertical;line-height:1.45}
     else { buying.slice().sort(function(a,b){ return String(b.soldAt || b.createdAt).localeCompare(String(a.soldAt || a.createdAt)); }).forEach(function(o){ h += mineRowHtml(o, false); }); }
     mineList.innerHTML = h;
     if (keep) mineList.insertBefore(keep, mineList.firstChild);
+    drawAucIcons();
   }
   function findMine(kind, id){
     var arr = kind === "claim" ? (state.mine.buying || []) : (state.mine.selling || []);
