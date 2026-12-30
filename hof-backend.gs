@@ -438,7 +438,7 @@ function aucSanitizeItem_(x) {
   var b = {}, a = {};
   if (x.b && typeof x.b === 'object') {
     AUC_BASE_KEYS.forEach(function (k) {
-      if (x.b[k] != null) { var v = aucNum_(x.b[k], 0, 10000000, true); if (v > 0) b[k] = v; }
+      if (x.b[k] != null) { var v = aucNum_(x.b[k], 0, 10000000, false); if (v > 0) b[k] = v; }
     });
   }
   if (x.a && typeof x.a === 'object') {
@@ -570,7 +570,7 @@ function aucList_(data) {
     }
     if (isBuyer) {
       var mb = aucPublic_(L);
-      if (L.status === 'sold') mb.claimCode = aucClaimCodeFor_(L);
+      if (L.claimNonce) mb.claimCode = aucClaimCodeFor_(L);
       mine.buying.push(mb);
     }
   }
@@ -643,7 +643,7 @@ function aucBuy_(data) {
   var now = nowIso_();
   var claimNonce = aucNewNonce_('c');
   aucUpdate_(res.sh, L.row, { status: 'sold', buyer: buyer, soldAt: now, claimNonce: claimNonce, updatedAt: now });
-  var claimCode = aucMakeCode_('DSAUCCLAIM1', { v: 1, t: 'claim', i: L.id, s: L.seller, b: buyer, p: L.price, it: L.item, n: claimNonce, ts: Date.now() });
+  var claimCode = aucMakeCode_('DSAUCCLAIM1', { v: 1, t: 'claim', i: L.id, s: L.seller, b: buyer, p: L.price, it: L.item, n: claimNonce, ts: aucTsMs_(now) });
   return { ok: true, id: L.id, status: 'sold', buyer: buyer, seller: L.seller, price: L.price, claimCode: claimCode };
 }
 
@@ -663,7 +663,7 @@ function aucCancel_(data) {
   var now = nowIso_();
   var returnNonce = aucNewNonce_('r');
   aucUpdate_(res.sh, L.row, { status: 'cancelled', cancelledAt: now, returnNonce: returnNonce, updatedAt: now });
-  var returnCode = aucMakeCode_('DSAUCRETURN1', { v: 1, t: 'return', i: L.id, s: L.seller, it: L.item, n: returnNonce, ts: Date.now() });
+  var returnCode = aucMakeCode_('DSAUCRETURN1', { v: 1, t: 'return', i: L.id, s: L.seller, it: L.item, n: returnNonce, ts: aucTsMs_(now) });
   return { ok: true, id: L.id, status: 'cancelled', returnCode: returnCode };
 }
 
@@ -683,7 +683,7 @@ function aucSettle_(data) {
   var now = nowIso_();
   var goldNonce = aucNewNonce_('g');
   aucUpdate_(res.sh, L.row, { status: 'settled', settledAt: now, goldNonce: goldNonce, updatedAt: now });
-  var goldCode = aucMakeCode_('DSAUCGOLD1', { v: 1, t: 'gold', i: L.id, s: L.seller, p: L.price, fee: fee, net: net, n: goldNonce, ts: Date.now() });
+  var goldCode = aucMakeCode_('DSAUCGOLD1', { v: 1, t: 'gold', i: L.id, s: L.seller, p: L.price, fee: fee, net: net, n: goldNonce, ts: aucTsMs_(now) });
   return { ok: true, id: L.id, status: 'settled', price: L.price, fee: fee, net: net, goldCode: goldCode };
 }
 
@@ -715,6 +715,6 @@ function aucVoid_(data) {
   var now = nowIso_();
   var returnNonce = aucNewNonce_('r');
   vres.sh.appendRow([nonce, id, seller, JSON.stringify(item), now, returnNonce]);
-  var returnCode = aucMakeCode_('DSAUCRETURN1', { v: 1, t: 'return', i: id, s: seller, it: item, n: returnNonce, ts: Date.now() });
+  var returnCode = aucMakeCode_('DSAUCRETURN1', { v: 1, t: 'return', i: id, s: seller, it: item, n: returnNonce, ts: aucTsMs_(now) });
   return { ok: true, id: id, status: 'voided', returnCode: returnCode };
 }
