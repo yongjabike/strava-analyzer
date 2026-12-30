@@ -287,7 +287,7 @@ textarea{resize:vertical;line-height:1.45}
 
         <div id="previewBox" class="pvBox hidden" aria-live="polite">
           <div class="pvHead">✅ 서명 확인됨 — 읽기 전용 기록 (아래 「명예의 전당에 등록」을 누르면 순위에 올라가요)</div>
-          <div class="pvDollRow"><div class="pvDollBig"><canvas id="pvDoll" width="112" height="152"></canvas></div><div class="pvDollTxt" id="pvDollTxt"></div></div>
+          <div class="pvDollRow"><div class="pvDollBig"><canvas id="pvDoll" width="256" height="384"></canvas></div><div class="pvDollTxt" id="pvDollTxt"></div></div>
           <div class="pvGrid" id="pvGrid"></div>
           <div class="pvWeapons" id="pvWeapons"></div>
           <div class="pvGear" id="pvGear"></div>
@@ -393,7 +393,7 @@ textarea{resize:vertical;line-height:1.45}
     var key = wpnIconKey(w, !!isMain);
     var t = Math.min(20, Math.max(0, Math.floor((w.enh || 0) / 5)));
     var col = TIER_RGB[t] || TIER_RGB[0];
-    return '<canvas class="hdIco" width="48" height="48" data-ico="' + escH(key) + '" style="--c:' + col[0] + ',' + col[1] + ',' + col[2] + '" role="img" aria-label="' + escH(w.name) + '"></canvas>';
+    return '<canvas class="hdIco" width="96" height="96" data-ico="' + escH(key) + '" style="--c:' + col[0] + ',' + col[1] + ',' + col[2] + '" role="img" aria-label="' + escH(w.name) + '"></canvas>';
   }
   function drawAllIcons(){
     var cs = document.querySelectorAll("canvas.hdIco");
@@ -465,7 +465,7 @@ textarea{resize:vertical;line-height:1.45}
       var tc=TIER_RGB[t]||TIER_RGB[0];
       var key=gearIcoKey(k,g);
       h+='<div class="hofGearSlot rar'+(g.rar|0)+'">'+
-        '<canvas class="hdIco" width="48" height="48" data-ico="'+escH(key)+'" style="--c:'+tc[0]+','+tc[1]+','+tc[2]+'" aria-label="'+escH(g.name)+'"></canvas>'+
+        '<canvas class="hdIco" width="96" height="96" data-ico="'+escH(key)+'" style="--c:'+tc[0]+','+tc[1]+','+tc[2]+'" aria-label="'+escH(g.name)+'"></canvas>'+
         '<span class="hofGearTxt"><span class="hofGearName" style="color:'+col+'">'+escH(g.name)+'</span>'+
         '<span class="hofGearSub">'+GEAR_SLOT_NAME[k]+' · '+(RAR_NAME[g.rar]||"일반")+' · 점수 '+g.score+'</span></span>'+
         '<span class="hofGearEnh">+'+g.enh+'</span></div>';
@@ -534,7 +534,7 @@ textarea{resize:vertical;line-height:1.45}
   function dollEl(e, big){
     var wrap = el("div", "dollWrap " + (big ? "row56" : "row44"));
     var cv = document.createElement("canvas");
-    cv.width = 128; cv.height = 192;
+    cv.width = 256; cv.height = 384;
     wrap.appendChild(cv);
     try { drawDoll(cv, e); } catch (err){}
     wrap.title = dollLookSummary(e || {}).join(" · ");
