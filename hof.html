@@ -110,8 +110,8 @@ textarea{resize:vertical;line-height:1.45}
   box-shadow:0 3px 12px rgba(255,120,30,.35)}
 .submit:active{transform:scale(.99)}
 .submit:disabled{filter:saturate(.3) brightness(.7);cursor:default}
-/* ---------- 명예의전당 6탭 (레벨 · 주무기 강화 · 보조무기 강화 · 총 킬 · 연속 킬 · 최고 데미지) ---------- */
-.hofTabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:8px 10px 0}
+/* ---------- 명예의전당 7탭 (레벨 · 주무기 강화 · 보조무기 강화 · 총 킬 · 연속 킬 · 최고 데미지 · 장비 합산) ---------- */
+.hofTabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:8px 10px 0}
 @media (max-width:1000px){.hofTabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .htab{min-width:0;font-family:inherit;font-size:11px;min-height:38px;padding:5px 3px;border:1px solid var(--line);border-bottom:0;
   border-radius:4px 4px 0 0;background:#161122;color:#b9adcc;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.2px}
@@ -242,7 +242,7 @@ textarea{resize:vertical;line-height:1.45}
   <header class="top">
     <div class="ttl">
       <h1>🏆 던전 슬래시 — 명예의 전당</h1>
-      <p>최고 레벨과 하드코어, 주무기·보조무기 강화, 총 킬·연속 킬·단일 최고 데미지 6종 기록을 겨루는 온라인 순위표 · 레벨 ▸ 난이도(헬&gt;악몽&gt;노말) ▸ 💀 하드코어 순 · 무기는 강화(+N) ▸ 무기 점수 순 · 킬·데미지는 높은 순</p>
+      <p>최고 레벨과 하드코어, 주무기·보조무기 강화, 총 킬·연속 킬·단일 최고 데미지·장비 합산 점수 7종 기록을 겨루는 온라인 순위표 · 레벨 ▸ 난이도(헬&gt;악몽&gt;노말) ▸ 💀 하드코어 순 · 무기는 강화(+N) ▸ 무기 점수 순 · 킬·데미지는 높은 순</p>
     </div>
     <div class="topBtns">
       <button class="btn" id="btnReload" type="button">↻ 새로고침</button>
@@ -261,6 +261,7 @@ textarea{resize:vertical;line-height:1.45}
         <button class="htab" type="button" data-htab="kills">💀 총 킬</button>
         <button class="htab" type="button" data-htab="combo">🔥 연속 킬</button>
         <button class="htab" type="button" data-htab="dmg">💥 최고 데미지</button>
+        <button class="htab" type="button" data-htab="gear">🎯 장비 합산</button>
       </div>
       <div class="filters" id="filters" role="tablist" aria-label="순위 필터">
         <button class="chip on" type="button" data-filter="all">전체</button>
@@ -544,7 +545,8 @@ textarea{resize:vertical;line-height:1.45}
   var STAT_TABS = {
     kills: { key: "totalKills", label: "총 처치", unit: "킬", empty: "총 처치" },
     combo: { key: "bestComboKills", label: "최고 연속 킬", unit: "킬", empty: "최고 연속 킬" },
-    dmg: { key: "maxHitDmg", label: "단일 최고 데미지", unit: "", empty: "단일 최고 데미지" }
+    dmg: { key: "maxHitDmg", label: "단일 최고 데미지", unit: "", empty: "단일 최고 데미지" },
+    gear: { key: "gearScore", label: "장비 합산 점수", unit: "점", empty: "장비 합산 점수" }
   };
   function isStatTab(tab){ return !!STAT_TABS[tab]; }
   function statVal(e, tab){
@@ -771,6 +773,7 @@ textarea{resize:vertical;line-height:1.45}
       totalKills: Math.max(0, Math.round(Number(e.totalKills) || 0)),
       bestComboKills: Math.max(0, Math.round(Number(e.bestComboKills) || 0)),
       maxHitDmg: Math.max(0, Math.round(Number(e.maxHitDmg) || 0)),
+      gearScore: Math.max(0, Math.round(Number(e.gearScore) || 0)),
       mainFromBag: !!e.mainFromBag,
       offFromBag: !!e.offFromBag,
       look: Array.isArray(e.look) ? e.look : null,
@@ -890,6 +893,7 @@ textarea{resize:vertical;line-height:1.45}
         totalKills: Math.max(0, Math.min(100000000, Math.round(Number(o.k) || 0))),
         bestComboKills: Math.max(0, Math.min(10000000, Math.round(Number(o.cb) || 0))),
         maxHitDmg: Math.max(0, Math.min(1000000000, Math.round(Number(o.md) || 0))),
+        gearScore: Math.max(0, Math.min(100000000, Math.round(Number(o.gs) || 0))),
         mainFromBag: !!o.wb,
         offFromBag: !!o.ob,
         look: Array.isArray(o.lk) ? o.lk.slice(0, 7) : null,
@@ -940,6 +944,7 @@ textarea{resize:vertical;line-height:1.45}
       pvRow("총 처치", fmtKo(rec.totalKills)) +
       pvRow("최고 연속 킬", fmtKo(rec.bestComboKills)) +
       pvRow("단일 최고 데미지", fmtKo(rec.maxHitDmg)) +
+      pvRow("장비 합산 점수", rec.gearScore > 0 ? (fmtKo(rec.gearScore) + " 점") : "미기록") +
       pvRow("기록 시각", fmtTs(rec.createdAt)) +
       pvRow("서명", '<span style="color:#8fe0a0">검증 통과</span>');
     if (pvw) pvw.innerHTML = wpnPreviewHtml(rec.mainWeapon, "주무기") + wpnPreviewHtml(rec.offhand, "보조무기");
@@ -977,7 +982,8 @@ textarea{resize:vertical;line-height:1.45}
       score: rec.score,
       totalKills: rec.totalKills,
       bestComboKills: rec.bestComboKills,
-      maxHitDmg: rec.maxHitDmg
+      maxHitDmg: rec.maxHitDmg,
+      gearScore: rec.gearScore
     };
     state.busy = true;
     $("btnSubmit").disabled = true;

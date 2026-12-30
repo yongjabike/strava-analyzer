@@ -37,7 +37,7 @@
  */
 var SHEET_ID = '1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI';
 var SHEET_NAME = 'entries';
-var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg', 'mainFromBag', 'offFromBag', 'look', 'charName', 'gear'];
+var HEADER = ['id', 'nickname', 'cls', 'level', 'diff', 'hc', 'alive', 'zone', 'act', 'score', 'createdAt', 'mainWeapon', 'offhand', 'totalKills', 'bestComboKills', 'maxHitDmg', 'mainFromBag', 'offFromBag', 'look', 'charName', 'gear', 'gearScore'];
 var GEAR_SLOTS = ['helm', 'chest', 'main', 'offhand', 'amulet', 'ringL', 'ringR', 'pants', 'boots'];
 var GEAR_KINDS_MAIN = ['sword', 'greatsword', 'axe', 'mace', 'spear', 'staff', 'bow'];
 var GEAR_KINDS_OFF = ['shield', 'tome', 'orb', 'quiver', 'dagger'];
@@ -183,6 +183,7 @@ function decodeHofCode_(code) {
       totalKills: clampInt_(o.k, 0, 100000000),
       bestComboKills: clampInt_(o.cb, 0, 10000000),
       maxHitDmg: clampInt_(o.md, 0, 1000000000),
+      gearScore: clampInt_(o.gs, 0, 100000000),
       mainFromBag: o.wb ? 1 : 0,
       offFromBag: o.ob ? 1 : 0,
       look: decodeLook_(o.lk),
@@ -267,7 +268,7 @@ function readEntries_() {
       cH = col('hc'), cA = col('alive'), cZ = col('zone'), cAct = col('act'), cS = col('score'), cT = col('createdAt'),
       cMW = col('mainWeapon'), cOW = col('offhand'),
       cTK = col('totalKills'), cCB = col('bestComboKills'), cMD = col('maxHitDmg'),
-      cMF = col('mainFromBag'), cOF = col('offFromBag'), cLK = col('look'), cNC = col('charName'), cG = col('gear');
+      cMF = col('mainFromBag'), cOF = col('offFromBag'), cLK = col('look'), cNC = col('charName'), cG = col('gear'), cGS = col('gearScore');
   var parseWpn_ = function (raw) {
     if (raw == null || raw === '') return null;
     if (typeof raw === 'object') return raw;
@@ -313,7 +314,8 @@ function readEntries_() {
       mainFromBag: cMF >= 0 ? (Number(r[cMF]) ? 1 : 0) : 0,
       offFromBag: cOF >= 0 ? (Number(r[cOF]) ? 1 : 0) : 0,
       look: cLK >= 0 ? parseLook_(r[cLK]) : null,
-      gear: cG >= 0 ? parseGear_(r[cG]) : null
+      gear: cG >= 0 ? parseGear_(r[cG]) : null,
+      gearScore: cGS >= 0 ? clampInt_(r[cGS], 0, 100000000) : 0
     });
   }
   out.sort(cmp_);
@@ -407,20 +409,21 @@ function hofSubmit_(data) {
     var score = score_(level, diff, hc, alive);
     var mainWeapon = rec.mainWeapon || null, offhand = rec.offhand || null;
     var totalKills = rec.totalKills || 0, bestComboKills = rec.bestComboKills || 0, maxHitDmg = rec.maxHitDmg || 0;
+    var gearScore = rec.gearScore || 0;
     var mainFromBag = rec.mainFromBag ? 1 : 0, offFromBag = rec.offFromBag ? 1 : 0;
     var look = rec.look || null;
     var gear = rec.gear || null;
     var charName = wpnClean_(rec.charName, 14);
     var row = [id, nickname, cls, level, diff, hc, alive, zone, act, score, createdAt,
       mainWeapon ? JSON.stringify(mainWeapon) : '', offhand ? JSON.stringify(offhand) : '',
-      totalKills, bestComboKills, maxHitDmg, mainFromBag, offFromBag, look ? JSON.stringify(look) : '', charName, gear ? JSON.stringify(gear) : ''];
+      totalKills, bestComboKills, maxHitDmg, mainFromBag, offFromBag, look ? JSON.stringify(look) : '', charName, gear ? JSON.stringify(gear) : '', gearScore];
     sh.appendRow(row);
     var entries = readEntries_();
     var rank = 0;
     for (var k = 0; k < entries.length; k++) { if (entries[k].id === id) { rank = k + 1; break; } }
     return json_({
       ok: true,
-      entry: { id: id, nickname: nickname, charName: charName, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg, mainFromBag: mainFromBag, offFromBag: offFromBag, look: look, gear: gear },
+      entry: { id: id, nickname: nickname, charName: charName, cls: cls, level: level, diff: diff, hc: !!hc, alive: !!alive, zone: zone, act: act, score: score, createdAt: createdAt, mainWeapon: mainWeapon, offhand: offhand, totalKills: totalKills, bestComboKills: bestComboKills, maxHitDmg: maxHitDmg, gearScore: gearScore, mainFromBag: mainFromBag, offFromBag: offFromBag, look: look, gear: gear },
       rank: rank,
       count: entries.length,
       replaced: kill.length
