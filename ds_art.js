@@ -38,6 +38,34 @@ const AF={
  kb:{n:'넉백',u:'',v:(f,m)=>Math.max(3,Math.round((rnd(6,11)+f*1.3)*m)),pre:['묵직한','강타의','질풍의'],suf:'충격'}
 };
 const AFKEYS=Object.keys(AF);
+/* 구버전 아이템 이름에 붙던 장식 접미사 정리: 전설 ' <왕관|심장|인장|잔영>' · 희귀 ' [접사]'(AF[k].suf 와 정확히 일치할 때만) */
+const LEGEND_TITLE_RE=/\s*<(?:왕관|심장|인장|잔영)>$/;
+const AFF_SUF_SET=(function(){ const o={}; for(const k in AF) if(AF[k]&&AF[k].suf) o[AF[k].suf]=1; return o; })();
+function cleanItemName(n){
+  if(typeof n!=='string'||!n) return n;
+  let out=n.replace(LEGEND_TITLE_RE,'');
+  const m=/\s*\[([^\]]+)\]$/.exec(out);
+  if(m && AFF_SUF_SET[m[1].trim()]) out=out.slice(0,m.index);
+  out=out.replace(/\s+$/,'');
+  return out||n;
+}
+/* 아이템 이름 정리(변경되면 true). 사용자가 직접 각인한 전설 커스텀 이름(renamed)은 건드리지 않는다 */
+function cleanItemNameObj(it){
+  if(!it||typeof it!=='object') return false;
+  let ch=false;
+  if(typeof it.name==='string'&&!it.renamed){ const nn=cleanItemName(it.name); if(nn!==it.name){ it.name=nn; ch=true; } }
+  if(typeof it.origName==='string'&&it.origName){ const on=cleanItemName(it.origName); if(on!==it.origName){ it.origName=on; ch=true; } }
+  return ch;
+}
+/* 세이브(장착·가방·되사기) 안 모든 아이템 이름 정리 — 로드 시 1회 */
+function cleanSaveItemNames(d){
+  if(!d||typeof d!=='object') return d;
+  if(d.equipped&&typeof d.equipped==='object') for(const k in d.equipped) cleanItemNameObj(d.equipped[k]);
+  if(Array.isArray(d.bag)) d.bag.forEach(cleanItemNameObj);
+  if(Array.isArray(d.buyback)) d.buyback.forEach(e=>{ if(e&&e.it) cleanItemNameObj(e.it); });
+  if(d.eq&&typeof d.eq==='object') ['weapon','armor','ring'].forEach(k=>cleanItemNameObj(d.eq[k]));
+  return d;
+}
 /* 부위별 접사 가중치: 이동속도(mspd)·쿨타임 감소(cdr)는 신발·목걸이·반지·무기 쪽에서 더 잘 나온다 */
 const AFF_WEIGHT={boots:{mspd:3},amulet:{mspd:2,cdr:2,ml:2},ring:{mspd:2,cdr:2,ml:2},main:{cdr:2,kb:2,ml:2},offhand:{cdr:2,ml:2},helm:{cdr:2,ml:1},chest:{cdr:1},pants:{mspd:1}};
 function affPool(slot,exclude){
@@ -124,13 +152,13 @@ function makeItem(slot,floor,rarity){
   const clsPool=S.namesByClass?pick(['warrior','mage','archer']):null;
   if(rarity===3){
     const legPool=(clsPool&&S.legendByClass&&S.legendByClass[clsPool])||S.legend;
-    it.name=pick(legPool)+' <'+pick(['왕관','심장','인장','잔영'])+'>';
+    it.name=pick(legPool);
   }else{
     const top=chosen.slice().sort((a,b)=>affScore(it,b)-affScore(it,a))[0];
     const pre=top?pick(AF[top].pre):'';
     const mat=rarity===0?pick(S.mats.slice(0,2)):pick(S.mats);
     const namePool=(clsPool&&S.namesByClass[clsPool])||S.names;
-    it.name=(pre?pre+' ':'')+mat+' '+pick(namePool)+(rarity>=2&&top?' ['+AF[top].suf+']':'');
+    it.name=(pre?pre+' ':'')+mat+' '+pick(namePool);
   }
   if(slot==='main') it.weaponKind=weaponKindFromName(it.name);
   if(slot==='offhand') it.offhandKind=offhandKindOf(it);
@@ -221,7 +249,7 @@ function upgradeGradeItem(it){
       /* 직업 전용 무기/보조무기는 승급해도 같은 직업군의 전설 이름만 뽑는다 (직업 뒤바뀜 방지) */
       const wcls=weaponClassOf(it);
       const pool=(S.legendByClass&&wcls&&S.legendByClass[wcls])||S.legend;
-      if(pool&&pool.length) it.name=pick(pool)+' <'+pick(['왕관','심장','인장','잔영'])+'>';
+      if(pool&&pool.length) it.name=pick(pool);
       if(it.slot==='main') it.weaponKind=weaponKindFromName(it.name);
       if(it.slot==='offhand'){ it.offhandKind=offhandKindOf({name:it.name,slot:'offhand'}); }
     }
@@ -243,7 +271,10 @@ function tierRGB(tier,t){
   return WTIER_RGB[Math.max(0,Math.min(20,tier|0))];
 }
 function tierCol(tier,a,t){ const c=tierRGB(tier,t); return 'rgba('+c[0]+','+c[1]+','+c[2]+','+(a==null?1:a)+')'; }
-function enhMul(it){ return 1+enhOf(it)*(isWeaponSlot(it)?0.02:0.10); }
+function enhMul(it){ const e=1+enhOf(it)*(isWeaponSlot(it)?0.02:0.10); return (it&&it.broken)?e*0.5:e; }   // ⚠ 반파: 능력치·점수 정확히 ×0.5
+/* 🛠 반파 수리 — 대장장이: 강화 단계 +0/+1강 1,000 G → +100강 10,000 G 선형 */
+function repairCost(enh){ return Math.round(1000 + Math.min(99, Math.max(0, (enh|0) - 1)) * (9000 / 99)); }
+function isBroken(it){ return !!(it&&it.broken); }
 /* 강화 통계(시도·성공·파괴·최고) — 주무기/보조무기 분리 저장. 구버전 평평한 {tries,wins,breaks,best}는 main으로 이관 */
 function enhStatsOf(p, slot){ const k=(slot==='offhand')?'offhand':'main';
   if(!p) return {tries:0,wins:0,breaks:0,best:0};
@@ -275,7 +306,7 @@ function scoreOfStats(s){
 }
 function itemScore(it){ return scoreOfStats(itemStats(it)); }
 /* 강화 전(+0) 초기 점수 — itemScore({...it, enh:0}) 와 동일 (기본 수치·옵션에 배율 1 적용) */
-function itemBaseScore(it){ return scoreOfStats(itemStatsAt(it, 1)); }
+function itemBaseScore(it){ return scoreOfStats(itemStatsAt(it, (it&&it.broken)?0.5:1)); }
 /* 🎯 착용 9부위 아이템 점수 합산 (장비 합산 점수 · 명예의 전당 7번째 순위 · 업적) */
 function gearScoreOf(p){ if(!p||!p.equipped) return 0; let s=0; for(const k of EQKEYS){ const it=p.equipped[k]; if(it) s+=itemScore(it); } return Math.round(s); }
 function sellPrice(it,floor){ return Math.round((8+floor*3)*RARITY[it.rar].mult*(1+itemScore(it)/90)); }
@@ -298,7 +329,7 @@ const SLOT_MAX=10;                             // 캐릭터 최대 10명 (중복
 const SLOT_V2_KEY='pd:slots_v2';               // 신버전(1회): 직업별 1슬롯 → pd:slot_0..9 이관 완료 표시
 function slotKeyAt(i){ return 'pd:slot_'+i; }
 function legacySlotKeyOf(cls,hc){ return 'pd:slot_'+(hc?'hc_':'')+(cls||'warrior'); }
-function normSave(d){ if(!d||typeof d!=='object') return null; d.version=d.version||1; d.currentAct=d.currentAct||'act1'; d.clearedActs=d.clearedActs||[]; return d; }
+function normSave(d){ if(!d||typeof d!=='object') return null; d.version=d.version||1; d.currentAct=d.currentAct||'act1'; d.clearedActs=d.clearedActs||[]; cleanSaveItemNames(d); return d; }
 function rawSlotAt(i){ i=+i; if(!(i>=0&&i<SLOT_MAX)) return null; try{ return localStorage.getItem(slotKeyAt(i)); }catch(e){ return null; } }
 function loadSlotAt(i){ const raw=rawSlotAt(i); if(raw==null) return null; try{ return normSave(JSON.parse(raw)); }catch(e){ return null; } }
 function writeSlotAt(i,d){ i=+i; if(!(i>=0&&i<SLOT_MAX)) return false; try{ localStorage.setItem(slotKeyAt(i), JSON.stringify(d)); return true; }catch(e){ return false; } }
@@ -374,6 +405,78 @@ function bindSharedGold(p){
       set(nv){ v=Math.max(0,Math.round(Number(nv)||0)); if(!(p.hc||G.hc)) sharedGoldSet(v); }
     });
     p.__goldBound=true;
+  }catch(e){}
+}
+
+/* ---------- 계정 공유 주문서 (pd:shared_scrolls · 일반 캐릭터 전원 공유, 하드코어는 슬롯의 자체 주문서) ----------
+   {protect: 파괴 방지 주문서, magic/rare/legend: 등급 승급 주문서} — pd:shared_gold·pd:shared_bag 와 같은 패턴 */
+const SHARED_SCROLL_KEY='pd:shared_scrolls';
+const SCROLL_KEYS=['protect','magic','rare','legend'];
+function sharedScrollsNorm(o){
+  const out={}; SCROLL_KEYS.forEach(k=>{ out[k]=Math.max(0,Math.round(Number(o&&o[k])||0)); }); return out;
+}
+function sharedScrollsGet(){
+  try{ const raw=localStorage.getItem(SHARED_SCROLL_KEY); if(raw==null) return null; const o=JSON.parse(raw); if(!o||typeof o!=='object') return null; return sharedScrollsNorm(o); }catch(e){ return null; }
+}
+function sharedScrollsSet(v){ try{ localStorage.setItem(SHARED_SCROLL_KEY, JSON.stringify(sharedScrollsNorm(v))); }catch(e){} }
+function initSharedScrolls(){
+  const cur=sharedScrollsGet(); if(cur!=null) return cur;
+  // 최초 1회: 기존 일반(SC) 슬롯들의 주문서를 무손실 합산 이관 (하드코어 슬롯은 자체 보관 그대로)
+  const sum={protect:0,magic:0,rare:0,legend:0};
+  listSlots().forEach(x=>{ const s=x.s; if(!s||s.hc) return;
+    sum.protect+=Math.max(0,Math.round(Number(s.protectScrolls)||0));
+    const g=s.gradeScrolls||{};
+    ['magic','rare','legend'].forEach(k=>{ sum[k]+=Math.max(0,Math.round(Number(g[k])||0)); });
+  });
+  sharedScrollsSet(sum);
+  // 이관 완료 표시: SC 슬롯의 주문서 칸을 0으로 정리 → 다시 불러와도 중복 합산 불가
+  for(let i=0;i<SLOT_MAX;i++){
+    const raw=rawSlotAt(i); if(raw==null) continue;
+    try{ const d=JSON.parse(raw); if(!d||typeof d!=='object'||d.hc) continue;
+      d.protectScrolls=0; d.gradeScrolls={magic:0,rare:0,legend:0};
+      localStorage.setItem(slotKeyAt(i), JSON.stringify(d));
+    }catch(e){}
+  }
+  return sum;
+}
+let _sharedScrollObj=null, _sharedGradeObj=null;
+function sharedScrolls(){          // 라이브 공유 객체: 프로퍼티를 읽고 쓰는 즉시 pd:shared_scrolls 에 반영
+  if(_sharedScrollObj) return _sharedScrollObj;
+  const o={};
+  SCROLL_KEYS.forEach(k=>{
+    Object.defineProperty(o,k,{enumerable:true,configurable:true,
+      get(){ const s=sharedScrollsGet()||sharedScrollsNorm(null); return s[k]; },
+      set(v){ const s=sharedScrollsGet()||sharedScrollsNorm(null); s[k]=Math.max(0,Math.round(Number(v)||0)); sharedScrollsSet(s); }
+    });
+  });
+  _sharedScrollObj=o; return o;
+}
+function sharedGradeScrolls(){    // {magic,rare,legend} 라이브 공유 객체 (p.gradeScrolls 자리에 쓰임)
+  if(_sharedGradeObj) return _sharedGradeObj;
+  const o={};
+  ['magic','rare','legend'].forEach(k=>{
+    Object.defineProperty(o,k,{enumerable:true,configurable:true,
+      get(){ const s=sharedScrollsGet()||sharedScrollsNorm(null); return s[k]; },
+      set(v){ const s=sharedScrollsGet()||sharedScrollsNorm(null); s[k]=Math.max(0,Math.round(Number(v)||0)); sharedScrollsSet(s); }
+    });
+  });
+  _sharedGradeObj=o; return o;
+}
+function bindSharedScrolls(p){
+  // 일반(SC) 캐릭터의 p.protectScrolls · p.gradeScrolls 를 공유 풀에 묶는다 → 획득·사용·구매·판매·강화·승급이 전부 공유 주문서에 반영
+  if(!p||p.__scrollsBound) return;
+  if(p.hc||G.hc) return;   // 💀 하드코어는 슬롯에 저장된 자체 주문서를 그대로 사용
+  try{
+    if(sharedScrollsGet()==null) initSharedScrolls();
+    Object.defineProperty(p,'protectScrolls',{enumerable:true,configurable:true,
+      get(){ const s=sharedScrollsGet()||sharedScrollsNorm(null); return s.protect; },
+      set(v){ sharedScrolls().protect=v; }
+    });
+    Object.defineProperty(p,'gradeScrolls',{enumerable:true,configurable:true,
+      get(){ return sharedGradeScrolls(); },
+      set(v){ const o=v||{}; ['magic','rare','legend'].forEach(k=>{ sharedGradeScrolls()[k]=Math.max(0,Math.round(Number(o[k])||0)); }); }
+    });
+    p.__scrollsBound=true;
   }catch(e){}
 }
 
@@ -612,9 +715,9 @@ function _hFillA(g,pt){   // 알파 채색(명암 오버레이)
 }
 
 /* =========================================================== 캐릭터 팔레트 */
-/* 전사: 적갈색 짧은 머리 · 은빛 판금 갑옷 · 한쪽 큰 비대칭 어깨갑주 · 올리브/카키 망토 · 다크 올리브 팬츠 · 은빛 정강이 부츠 */
-/* 궁수: 금발 웨이브 + 골드 서클릿 엘프 궁수 · 다크그린+골드 경갑 바디슈트 · 에메랄드 포인트 · 짙은 녹색 망토 */
-/* 마법사: 백은발 · 자줏빛 뾰족 마녀모자(구술·금 버클) · 회흑 퍼 목장식 · 플럼 튜닉 코트 · 보라 망토 · 어두운 스타킹 */
+/* 전사: 적갈색 짧은 머리 · 은빛 판금 갑옷 · 한쪽 큰 비대칭 어깨갑주 · 다크 올리브 팬츠 · 은빛 정강이 부츠 (망토 없음) */
+/* 궁수: 금발 웨이브 + 골드 서클릿 엘프 궁수 · 다크그린+골드 경갑 바디슈트 · 에메랄드 포인트 (망토 없음) */
+/* 마법사: 백은발 · 자줏빛 뾰족 마녀모자(구술·금 버클) · 회흑 퍼 목장식 · 플럼 튜닉 코트 · 어두운 스타킹 (망토 없음) */
 const HCH_PAL={
  warrior:{steel:'#b6c2d2', steelL:'#e6eef8', steelH:'#ffffff', steelD:'#71808f', steelD2:'#3d4756',
    gold:'#c9933a', goldL:'#ffe6a0', goldD:'#7d5a1e',
@@ -668,26 +771,8 @@ function _hBuild(cls,fr,H){
   const lf=_hLeg(H,[0.058,hipY],thF,shinF), lb=_hLeg(H,[-0.060,hipY],thB,shinB);
   const OL=Math.max(1.0,H*0.030);
 
-  /* =============== 0. 망토/로브 (뒤) =============== */
-  if(cls==='warrior'){
-    const f1=Math.sin(pose.ph)*0.016, f2=Math.cos(pose.ph)*0.012;
-    push({k:'poly',c:C.clothD,ol:OL,p:[[X(-0.118),Y(shY+0.004)],[X(-0.178-f1),Y(0.34)],[X(-0.205-f1*1.6),Y(0.58)],[X(-0.185-f1*2),Y(0.80+f2)],[X(-0.060-f1),Y(0.855+f2)],[X(0.014),Y(0.72)],[X(0.024),Y(0.40)]]});
-    push({k:'poly',c:C.cloth,ol:0,p:[[X(-0.104),Y(shY+0.014)],[X(-0.156-f1),Y(0.34)],[X(-0.180-f1*1.6),Y(0.57)],[X(-0.160-f1*2),Y(0.775+f2)],[X(-0.064-f1),Y(0.822+f2)],[X(-0.004),Y(0.70)],[X(0.006),Y(0.41)]]});
-    push({k:'poly',c:C.clothL,ol:0,p:[[X(-0.096),Y(shY+0.022)],[X(-0.132-f1*0.8),Y(0.36)],[X(-0.148-f1*1.2),Y(0.55)],[X(-0.128-f1*1.4),Y(0.70)],[X(-0.080-f1*0.8),Y(0.64)],[X(-0.066),Y(0.40)]]});
-    push({fine:1,k:'poly',c:'#8a2a22',ol:0,p:[[X(-0.150-f1*1.5),Y(0.62)],[X(-0.120-f1*1.6),Y(0.66)],[X(-0.152-f1*1.8),Y(0.74)],[X(-0.176-f1*1.8),Y(0.70)]]});
-  } else if(isMage){
-    const fl=Math.sin(pose.ph+0.5)*0.022;
-    push({k:'poly',c:C.clothD,ol:OL,p:[[X(-0.108),Y(hipY-0.02)],[X(0.108),Y(hipY-0.02)],[X(0.132+fl),Y(0.66)],[X(0.158+fl*1.8),Y(0.845+fl)],[X(0.040),Y(0.878+fl*1.6)],[X(-0.128-fl*1.6),Y(0.838+fl)],[X(-0.128),Y(0.66)]]});
-    push({k:'poly',c:C.cloth,ol:0,p:[[X(-0.092),Y(hipY-0.015)],[X(0.092),Y(hipY-0.015)],[X(0.112+fl*0.8),Y(0.65)],[X(0.134+fl*1.4),Y(0.815+fl)],[X(0.034),Y(0.848+fl*1.2)],[X(-0.108-fl*1.2),Y(0.815+fl)],[X(-0.110),Y(0.65)]]});
-    push({k:'poly',c:C.clothL,ol:0,p:[[X(-0.010),Y(hipY+0.01)],[X(0.038),Y(hipY+0.01)],[X(0.054+fl*0.8),Y(0.66)],[X(0.062+fl*1.2),Y(0.80+fl)],[X(0.018),Y(0.812+fl)],[X(-0.008),Y(0.66)]]});
-    push({k:'poly',c:C.clothD,ol:0,p:[[X(-0.080),Y(hipY+0.02)],[X(-0.052),Y(hipY+0.02)],[X(-0.066-fl*0.6),Y(0.66)],[X(-0.078-fl),Y(0.80+fl)],[X(-0.102-fl),Y(0.79+fl)],[X(-0.094),Y(0.66)]]});
-    push({k:'poly',c:C.gold,ol:0,p:[[X(-0.110-fl*1.2),Y(0.828+fl)],[X(0.034),Y(0.862+fl*1.2)],[X(0.136+fl*1.4),Y(0.828+fl)],[X(0.132+fl*1.4),Y(0.850+fl)],[X(0.034),Y(0.882+fl*1.2)],[X(-0.112-fl*1.2),Y(0.848+fl)]]});
-  } else {
-    const f1=Math.sin(pose.ph)*0.014;
-    push({k:'poly',c:C.clothD,ol:OL,p:[[X(-0.110),Y(shY+0.006)],[X(-0.156-f1),Y(0.34)],[X(-0.162-f1*1.7),Y(0.56)],[X(-0.122-f1*2.2),Y(0.70+f1)],[X(-0.038),Y(0.745+f1)],[X(-0.004),Y(0.52)],[X(0.006),Y(0.34)]]});
-    push({k:'poly',c:C.cloth,ol:0,p:[[X(-0.096),Y(shY+0.016)],[X(-0.136-f1),Y(0.35)],[X(-0.140-f1*1.5),Y(0.55)],[X(-0.106-f1*1.9),Y(0.678+f1)],[X(-0.046),Y(0.708+f1)],[X(-0.018),Y(0.50)],[X(-0.010),Y(0.35)]]});
-  }
-
+  /* =============== 0. 망토 제거 =============== */
+  // 🧹 전사·마법사·궁수 3직업 망토(뒤 망토·로브 자락) 완전 제거 — 등·갑옷 실루엣이 그대로 보인다
   /* =============== 1. 뒤쪽 다리 =============== */
   const bootOf=(L,col)=>{
     const bx=L.ank[0], by=L.ank[1];
@@ -779,9 +864,6 @@ function _hBuild(cls,fr,H){
     push({fine:1,k:'circ',c:'#ffe6b8',ol:0,x:X(0.0305),y:Y(0.0755),r:H*0.0026});
     push({k:'circ',c:C.hairD,ol:0,x:X(0.026),y:Y(0.063),r:H*0.0085});
     push({fine:1,k:'poly',c:'#6b2a1c',ol:0,p:[[X(0.020),Y(0.104)],[X(0.048),Y(0.101)],[X(0.042),Y(0.109)],[X(0.018),Y(0.110)]]});
-    // 어깨에 얹힌 올리브/카키 망토 깃
-    push({k:'poly',c:C.cloth,ol:OL*0.8,p:[[X(-0.124),Y(0.196)],[X(-0.020),Y(0.204)],[X(0.052),Y(0.190)],[X(0.042),Y(0.226)],[X(-0.116),Y(0.234)]]});
-    push({fine:1,k:'poly',c:C.clothL,ol:0,p:[[X(-0.110),Y(0.204)],[X(-0.020),Y(0.210)],[X(0.030),Y(0.200)],[X(0.028),Y(0.210)],[X(-0.108),Y(0.218)]]});
   } else if(cls==='mage'){
     // 백은발 긴 머리 + 자줏빛 뾰족 마녀모자(구술·금 버클) + 짙은 회흑 퍼 목장식
     push({k:'poly',c:C.hairD,ol:OL*0.8,p:[[X(-0.082),Y(0.120)],[X(-0.092),Y(0.180)],[X(-0.108),Y(0.262)],[X(-0.080),Y(0.250)],[X(-0.064),Y(0.150)]]});
@@ -850,7 +932,7 @@ function _hBuild(cls,fr,H){
 
 /* ============================================================================
    캐릭터 초고해상도 디테일 패스 — 머리카락 가닥·눈썹/속눈썹/홍채 반사·얼굴 음영, 판금 경계·리벳·금장,
-   망토/치마 주름, 벨트 버클, 장갑/부츠 스트랩. H>=120(페이퍼돌 268px·초상화 240px)에서만 사용.
+   벨트 버클, 장갑/부츠 스트랩. H>=120(페이퍼돌 268px·초상화 240px)에서만 사용.
    ============================================================================ */
 function _hCharFine(cls,H,G){
   const C=G.C, lf=G.lf, lb=G.lb, elF=G.elF, haF=G.haF, elB=G.elB, haB=G.haB;
@@ -920,13 +1002,6 @@ function _hCharFine(cls,H,G){
     Q([[0.096,0.206],[0.134,0.198],[0.170,0.208]], .0035, 'rgba(255,255,255,.55)');
     Q([[0.100,0.228],[0.134,0.244],[0.168,0.228]], .0045, SH);
     D(0.134,0.212,0.005, C.gold); D(0.134,0.212,0.0022, C.goldL);
-    /* --- 망토 주름·안감 그림자·배지 --- */
-    Q([[-0.086,0.252],[-0.126,0.420],[-0.150,0.600],[-0.144,0.760]], .006, 'rgba(18,20,9,.5)');
-    Q([[-0.100,0.258],[-0.140,0.420],[-0.162,0.590],[-0.156,0.730]], .004, 'rgba(190,190,120,.4)');
-    Q([[-0.072,0.300],[-0.104,0.470],[-0.120,0.640],[-0.110,0.790]], .005, 'rgba(18,20,9,.42)');
-    Q([[-0.124,0.340],[-0.166,0.520],[-0.176,0.700]], .004, 'rgba(18,20,9,.45)');
-    Q([[-0.160,0.300],[-0.190,0.460],[-0.194,0.560]], .0035, 'rgba(190,190,120,.32)');
-    D(-0.140,0.690,0.012, '#8a2a22'); D(-0.140,0.690,0.006, '#e0574a'); D(-0.142,0.688,0.0025, '#ffd0b0');
     /* --- 벨트 버클·스터드 --- */
     P([[-0.012,0.404],[0.012,0.404],[0.011,0.420],[-0.011,0.420]], C.goldD);
     D(0.000,0.412,0.0046, C.goldL);
@@ -980,13 +1055,6 @@ function _hCharFine(cls,H,G){
     D(0.000,0.330,0.007, C.gold); D(0.000,0.330,0.0035, C.eye);
     Q([[-0.050,0.408],[0.000,0.425],[0.050,0.408]], .012, C.gold);
     D(-0.028,0.416,0.005, C.goldL); D(0.028,0.416,0.005, C.goldL);
-    /* --- 치마 주름·밑단 금장 룬 --- */
-    Q([[-0.070,0.470],[-0.086,0.650],[-0.108,0.812]], .014, 'rgba(18,8,26,.5)');
-    Q([[0.082,0.470],[0.100,0.652],[0.124,0.810]], .014, 'rgba(18,8,26,.45)');
-    Q([[0.030,0.470],[0.042,0.650],[0.050,0.800]], .012, 'rgba(138,74,150,.55)');
-    Q([[-0.020,0.470],[-0.030,0.650],[-0.040,0.800]], .010, 'rgba(18,8,26,.4)');
-    Q([[-0.086,0.600],[-0.096,0.700],[-0.104,0.790]], .007, 'rgba(203,182,255,.35)');
-    for(let i=0;i<5;i++){ const rx=-0.090+i*0.048, ry=0.842+(i%2?0.006:0); L([[rx,ry],[rx+0.012,ry+0.008]], .0042, C.goldL); }
     /* --- 소매 끝 금장·다리 하이라이트 --- */
     cuff(elF,haF,C.goldD,C.goldL,0.58); cuff(elB,haB,C.goldD,C.gold,0.58);
     LP([[lf.hip[0]-0.012*H, lf.hip[1]+0.040*H],[lf.knee[0]-0.012*H, lf.knee[1]-0.040*H]], 0.006*H, 'rgba(200,180,240,.22)');
@@ -1027,11 +1095,6 @@ function _hCharFine(cls,H,G){
     Q([[0.100,0.228],[0.134,0.244],[0.170,0.226]], .010, SH);
     Q([[0.104,0.214],[0.134,0.202],[0.164,0.214]], .006, 'rgba(255,255,255,.55)');
     D(0.134,0.210,0.0045, C.gemL); D(0.154,0.222,0.0036, C.goldL);
-    /* --- 망토 주름 --- */
-    Q([[-0.096,0.252],[-0.140,0.420],[-0.146,0.560],[-0.108,0.680]], .012, 'rgba(4,14,8,.5)');
-    Q([[-0.108,0.260],[-0.148,0.420],[-0.152,0.540]], .008, 'rgba(120,190,140,.4)');
-    Q([[-0.070,0.300],[-0.100,0.480],[-0.070,0.660]], .010, 'rgba(4,14,8,.42)');
-    Q([[-0.130,0.340],[-0.156,0.500],[-0.140,0.620]], .007, 'rgba(120,190,140,.32)');
     /* --- 힙 타셋 판금 경계·리벳·벨트 --- */
     Q([[-0.086,0.480],[0.000,0.502],[0.086,0.478]], .010, SH);
     Q([[-0.080,0.521],[0.000,0.541],[0.082,0.519]], .008, SH);
@@ -2392,8 +2455,8 @@ function _hRotIcon(r){ return _hRotCanvas(r.spr.c, r.spr.bb); }
    ============================================================================ */
 const HCH_ART_H=18;        // 캐릭터 아트 해상도 = 인게임 표시 픽셀 높이(네이티브 픽셀아트)
 const HCH_DISP_H=18;       // 인게임 표시 높이(게임 픽셀) — 7.2등신(사람 비율) 캐릭터, 기존 28px의 약 0.64배
-const HW_SC=0.25;          // 주무기 표시 배율(2배 아트 기준 → 기존 대비 0.50배)
-const HW_SC_OFF=0.20;      // 보조무기 표시 배율(몸을 가리지 않게 조금 작게)
+const HW_SC=0.18;          // 주무기 표시 배율(2배 아트 기준 → 기존 0.25 대당 0.72배, 몸 비율에 맞게)
+const HW_SC_OFF=0.145;      // 보조무기 표시 배율(몸을 가리지 않게 조금 작게)
 const HCH_SS=3;            // 인게임 캐릭터 슈퍼샘플링 배율(내부 3× 아트 → 고품질 축소 렌더)
 function hartScale(disp){ return disp/HCH_ART_H; }
 function hartDraw(ctx,cls,frame,x,footY,face,disp,alpha,white){
@@ -3243,6 +3306,8 @@ function pdAura(g,x,y,r,tier){
 function pdEnhTier(enh){ if(enh<=0) return -1; if(enh>=100) return 5; if(enh>=80) return 4; if(enh>=60) return 3; if(enh>=40) return 2; if(enh>=20) return 1; return 0; }
 const PD_ANG={sword:-78,greatsword:-72,axe:-66,mace:-64,spear:-74,staff:-96,bow:-90};
 function drawPaperdoll(cv,p){
+  if(typeof T360!=='undefined'&&cv&&(cv.id==='pdSil'||cv.id==='cpSil')){ T360.cv=cv; T360.p=p; }
+  if(typeof t360ActiveFor==='function'&&t360ActiveFor(cv)){ t360Draw(cv,p); return; }   // 🔄 360° 회전 보기
   const W=256,H=384; if(cv.width!==W) cv.width=W; if(cv.height!==H) cv.height=H;
   const g=cv.getContext('2d'); g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
   g.clearRect(0,0,W,H);
@@ -3256,7 +3321,7 @@ function drawPaperdoll(cv,p){
     if(d>0.74&&d<1.05){ g.fillStyle='rgba(190,150,80,'+(d>0.88?0.14:0.34)+')'; g.fillRect(x,y,1,1); }
     else if(d>0.5&&d<0.56){ g.fillStyle='rgba(190,150,80,0.20)'; g.fillRect(x,y,1,1); }
   }
-  const PD_H=268, GY=348, disp=268, k=disp/PD_H, ws=disp*0.0104;
+  const PD_H=268, GY=348, disp=268, k=disp/PD_H, ws=disp*0.0075;   // 무기 표시 배율: 인게임(HW_SC 0.18)과 같은 비율로 축소(기존 0.0104의 0.72배)
   const d=hartChar(cls,-1,PD_H,false);
   const an=hartAnchors(d);
   const hm=[128+an.main[0]*k, GY+an.main[1]*k];
