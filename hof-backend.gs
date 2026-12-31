@@ -1,5 +1,5 @@
 /**
- * 던전 슬래시 명예의 전당 + 🛒 경매장 — Google Apps Script 웹 앱 (v6)
+ * 던전 슬래시 명예의 전당 + 🛒 경매장 + 💬 커뮤니티(실시간 채팅·게시판) — Google Apps Script 웹 앱 (v10)
  *
  * 시트: 던전 슬래시 명예의 전당
  *   ID: 1RYAaLZrKbjxfm2jtAeSBqFf7Ww-wrK1RKd9VYCkHPjI
@@ -30,6 +30,12 @@
  *   POST { action:'auction_cancel', id, seller }                              → open → cancelled + DSAUCRETURN1 회수 코드 발급
  *   POST { action:'auction_settle', id, seller }                              → sold → settled + DSAUCGOLD1 정산 코드 발급 (수수료 5%)
  *   POST { action:'auction_void', code:'DSAUC1...' }                          → 등록 전 코드 확인 후 voided + DSAUCRETURN1 회수 코드 발급 (같은 코드 재등록 차단)
+ *
+ * ── 💬 커뮤니티 API (v10 · 실시간 채팅 + 게시판, hof.html·auction.html 공용 ds-community.js) ──
+ *   시트에 chat · board · comments 탭을 자동 생성한다(기존 탭은 그대로). 상세 규격은 파일 아래 "💬 커뮤니티 (v10)" 절 참고.
+ *   GET  ?action=chat_list[&since=<epoch ms>][&limit<=100]
+ *   GET  ?action=board_list[&limit<=50] · ?action=board_list&postId=<id>
+ *   POST { action:'chat_send', nick, room, text } · board_post · board_comment · board_like
  *
  * 서명: 미니앱·hof.html·auction.html 과 같은 다중 라운드 해시+솔트(64비트 hex).
  *   DSHOF1     → HOF_SALT
@@ -331,6 +337,8 @@ function doGet(e) {
       return json_({ ok: true, entries: entries, count: entries.length });
     }
     if (action === 'auction_list') return json_(aucList_(p));
+    if (action === 'chat_list') return json_(commChatList_(p));
+    if (action === 'board_list') return json_(commBoardList_(p));
     return json_({ ok: false, error: '알 수 없는 요청입니다.' });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -353,6 +361,10 @@ function doPost(e) {
     if (action === 'auction_cancel') return json_(aucCancel_(data));
     if (action === 'auction_settle') return json_(aucSettle_(data));
     if (action === 'auction_void') return json_(aucVoid_(data));
+    if (action === 'chat_send') return json_(commChatSend_(data));
+    if (action === 'board_post') return json_(commBoardPost_(data));
+    if (action === 'board_comment') return json_(commBoardComment_(data));
+    if (action === 'board_like') return json_(commBoardLike_(data));
     return json_({ ok: false, error: '지원하지 않는 요청입니다.' });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -775,4 +787,315 @@ function aucVoid_(data) {
   vres.sh.appendRow([nonce, id, seller, JSON.stringify(item), now, returnNonce]);
   var returnCode = aucMakeCode_('DSAUCRETURN1', { v: 1, t: 'return', i: id, s: seller, it: item, n: returnNonce, ts: aucTsMs_(now) });
   return { ok: true, id: id, status: 'voided', returnCode: returnCode };
+}
+
+/* =====================================================================
+ * 💬 커뮤니티 (v10) — 실시간 채팅 + 게시판 (hof.html · auction.html · ds-community.js)
+ *
+ *   기존 시트(던전 슬래시 명예의 전당)에 아래 탭을 자동 생성한다. entries·auction_* 탭은 건드리지 않는다.
+ *   chat     탭: id | ts | nick | room | text                    (오래된 행 자동 정리 — 최근 500건 유지)
+ *   board    탭: id | ts | nick | tag | title | body | likes | deleted
+ *   comments 탭: id | postId | ts | nick | text | deleted
+ *
+ *   GET  ?action=chat_list&since=<epoch ms>&limit<=100
+ *     → { ok:true, messages:[{id,ts,tsMs,nick,room,text}], count, total, serverTs }
+ *     since 를 주면 그 시각 이후(같은 ms 포함 — 클라이언트가 id 로 중복 제거) 메시지만,
+ *     없으면 최신 limit 건을 오래된 순으로 돌려준다.
+ *   GET  ?action=board_list&limit<=50
+ *     → { ok:true, posts:[{id,ts,tsMs,nick,tag,title,body,likes,commentCount}], count, total }
+ *   GET  ?action=board_list&postId=<id>
+ *     → { ok:true, post:{...}, comments:[{id,postId,ts,tsMs,nick,text}], commentCount }
+ *   POST { action:'chat_send', nick, room:'all'|'hof'|'auction', text }
+ *   POST { action:'board_post', nick, tag:'자유'|'거래'|'질문'|'자랑', title, body }
+ *   POST { action:'board_comment', postId, nick, text }
+ *   POST { action:'board_like', postId }
+ *
+ *   검증: 빈 값 거부 · nick<=20 · 채팅 200자 · 제목 60자 · 내용 1000자 · 댓글 300자 ·
+ *         HTML 이스케이프 저장 · 링크(http/https/www)·스크립트·HTML 태그·on* 핸들러 차단 ·
+ *         같은 닉네임 채팅 2초 간격 제한. 화면(ds-community.js)은 textContent 로만 그린다(이중 방어).
+ * ===================================================================== */
+var COMM_CHAT_SHEET = 'chat';
+var COMM_BOARD_SHEET = 'board';
+var COMM_COMMENTS_SHEET = 'comments';
+var COMM_CHAT_HEADER = ['id', 'ts', 'nick', 'room', 'text'];
+var COMM_BOARD_HEADER = ['id', 'ts', 'nick', 'tag', 'title', 'body', 'likes', 'deleted'];
+var COMM_COMMENTS_HEADER = ['id', 'postId', 'ts', 'nick', 'text', 'deleted'];
+var COMM_ROOMS = ['all', 'hof', 'auction'];
+var COMM_TAGS = ['자유', '거래', '질문', '자랑'];
+var COMM_CHAT_MAX_ROWS = 500;
+var COMM_CHAT_LIMIT = 100;
+var COMM_BOARD_LIMIT = 50;
+var COMM_NICK_MAX = 20;
+var COMM_CHAT_TEXT_MAX = 200;
+var COMM_TITLE_MAX = 60;
+var COMM_BODY_MAX = 1000;
+var COMM_COMMENT_MAX = 300;
+var COMM_CHAT_GAP_MS = 2000;
+var COMM_BOARD_MAX_ROWS = 1000;
+var COMM_COMMENTS_MAX_ROWS = 5000;
+
+/* ms 까지 포함한 ISO 타임스탬프 — 같은 초에 여러 메시지가 와도 순서를 잃지 않는다 */
+function commNowIso_() {
+  var d = new Date();
+  var ms = ('00' + d.getMilliseconds()).slice(-3);
+  return Utilities.formatDate(d, 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss") + '.' + ms + '+09:00';
+}
+function commIso_(v) {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss.SSS+09:00");
+  if (typeof v === 'number') return Utilities.formatDate(new Date(v), 'Asia/Seoul', "yyyy-MM-dd'T'HH:mm:ss.SSS+09:00");
+  return String(v);
+}
+function commMs_(v) {
+  if (v == null || v === '') return 0;
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'number') return v;
+  var s = String(v).replace(/^\s+|\s+$/g, '');
+  if (/^\d{10,16}$/.test(s)) return Number(s);   // epoch ms 문자열(쿼리 파라미터 since)도 받는다
+  var t = Date.parse(s);
+  return isFinite(t) ? t : 0;
+}
+/* HTML 이스케이프(저장 시) — 화면은 textContent 로만 그려 이중으로 막는다 */
+function commEscape_(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+/* 시트가 수식으로 해석하지 않도록 맨 앞 = + - @ 처리 */
+function commSheetSafe_(s) {
+  var t = String(s == null ? '' : s);
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
+  return t;
+}
+/* 제어문자 제거·공백 정리·길이 제한 (줄바꿈은 multiline 일 때만 유지) */
+function commCleanText_(s, max, multiline) {
+  var t = String(s == null ? '' : s).replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
+  if (multiline) {
+    t = t.split('\n').map(function (line) { return line.replace(/[ \t]+/g, ' ').replace(/^\s+|\s+$/g, ''); }).join('\n');
+    t = t.replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '').slice(0, max).replace(/^\s+|\s+$/g, '');
+  } else {
+    t = t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, max).replace(/^\s+|\s+$/g, '');
+  }
+  return t;
+}
+/* 간단한 링크·스크립트·HTML 차단 — 태그(<script>·<img …>·<a href …>), on* 핸들러, javascript:, http(s):// · www. 링크 */
+function commBlocked_(t) {
+  var s = String(t == null ? '' : t);
+  if (/<\/?[a-zA-Z][a-zA-Z0-9-]*(\s[^<>]*)?\/?>/.test(s)) return true;
+  if (/\bon[a-z]{2,}\s*=/i.test(s)) return true;
+  if (/(javascript|vbscript|data)\s*:/i.test(s)) return true;
+  if (/(https?:\/\/|www\.)\S+/i.test(s)) return true;
+  return false;
+}
+
+function commChatRows_() {
+  var res = aucReadRows_(COMM_CHAT_SHEET, COMM_CHAT_HEADER);
+  var out = [];
+  for (var i = 0; i < res.rows.length; i++) {
+    var r = res.rows[i];
+    var id = String(r.id == null ? '' : r.id).trim();
+    var text = String(r.text == null ? '' : r.text);
+    if (!id && !text) continue;
+    var room = String(r.room == null ? '' : r.room);
+    out.push({
+      __row: r.__row, id: id, ts: commIso_(r.ts), tsMs: commMs_(r.ts),
+      nick: String(r.nick == null ? '' : r.nick), room: COMM_ROOMS.indexOf(room) >= 0 ? room : 'all', text: text
+    });
+  }
+  return { sh: res.sh, rows: out };
+}
+function commIsDeleted_(v) {
+  return (v === true || String(v).toUpperCase() === 'Y' || String(v) === '1') ? 1 : 0;
+}
+function commBoardRows_() {
+  var res = aucReadRows_(COMM_BOARD_SHEET, COMM_BOARD_HEADER);
+  var out = [];
+  for (var i = 0; i < res.rows.length; i++) {
+    var r = res.rows[i];
+    var id = String(r.id == null ? '' : r.id).trim();
+    if (!id) continue;
+    var tag = String(r.tag == null ? '' : r.tag);
+    if (COMM_TAGS.indexOf(tag) < 0) tag = '자유';
+    out.push({
+      __row: r.__row, id: id, ts: commIso_(r.ts), tsMs: commMs_(r.ts),
+      nick: String(r.nick == null ? '' : r.nick) || '익명', tag: tag,
+      title: String(r.title == null ? '' : r.title), body: String(r.body == null ? '' : r.body),
+      likes: clampInt_(r.likes, 0, 100000000), deleted: commIsDeleted_(r.deleted)
+    });
+  }
+  return { sh: res.sh, rows: out };
+}
+function commCommentRows_() {
+  var res = aucReadRows_(COMM_COMMENTS_SHEET, COMM_COMMENTS_HEADER);
+  var out = [];
+  for (var i = 0; i < res.rows.length; i++) {
+    var r = res.rows[i];
+    var id = String(r.id == null ? '' : r.id).trim();
+    if (!id) continue;
+    out.push({
+      __row: r.__row, id: id, postId: String(r.postId == null ? '' : r.postId).trim(), ts: commIso_(r.ts), tsMs: commMs_(r.ts),
+      nick: String(r.nick == null ? '' : r.nick) || '익명', text: String(r.text == null ? '' : r.text), deleted: commIsDeleted_(r.deleted)
+    });
+  }
+  return { sh: res.sh, rows: out };
+}
+function commPubPost_(p, commentCount) {
+  return {
+    id: p.id, ts: p.ts, tsMs: p.tsMs, nick: p.nick, tag: p.tag, title: p.title, body: p.body,
+    likes: p.likes || 0, commentCount: commentCount || 0
+  };
+}
+
+/* ---------- GET chat_list ---------- */
+function commChatList_(data) {
+  var lim = Math.round(Number(data.limit) || 0);
+  if (!(lim >= 1)) lim = COMM_CHAT_LIMIT;
+  if (lim > COMM_CHAT_LIMIT) lim = COMM_CHAT_LIMIT;
+  var since = commMs_(data.since);
+  var res = commChatRows_();
+  var all = res.rows.slice().sort(function (a, b) { return (a.tsMs - b.tsMs) || (a.__row - b.__row); });
+  var sel = [];
+  for (var i = 0; i < all.length; i++) {
+    if (!since || all[i].tsMs >= since) sel.push(all[i]);
+  }
+  if (sel.length > lim) sel = sel.slice(sel.length - lim);
+  var messages = sel.map(function (r) { return { id: r.id, ts: r.ts, tsMs: r.tsMs, nick: r.nick, room: r.room, text: r.text }; });
+  return { ok: true, messages: messages, count: messages.length, total: all.length, serverTs: Date.now() };
+}
+
+/* ---------- POST chat_send ---------- */
+function commChatSend_(data) {
+  var nickRaw = commCleanText_(data.nick, COMM_NICK_MAX, false);
+  var textRaw = commCleanText_(data.text, COMM_CHAT_TEXT_MAX, false);
+  var room = String(data.room == null ? '' : data.room);
+  if (COMM_ROOMS.indexOf(room) < 0) room = 'all';
+  if (!nickRaw) return { ok: false, error: '닉네임을 입력해 주세요.' };
+  if (!textRaw) return { ok: false, error: '메시지를 입력해 주세요.' };
+  if (commBlocked_(nickRaw)) return { ok: false, error: '닉네임에 링크·스크립트·HTML 은 쓸 수 없어요.' };
+  if (commBlocked_(textRaw)) return { ok: false, error: '링크·스크립트·HTML 이 포함된 메시지는 보낼 수 없어요.' };
+  var res = commChatRows_();
+  var nowMs = Date.now();
+  var nk = nickRaw.toLowerCase();
+  var lastSame = 0;
+  for (var i = res.rows.length - 1; i >= 0; i--) {
+    if (String(res.rows[i].nick || '').toLowerCase() === nk) { lastSame = res.rows[i].tsMs || 0; break; }
+  }
+  if (lastSame && nowMs >= lastSame && nowMs - lastSame < COMM_CHAT_GAP_MS) {
+    return { ok: false, error: '같은 닉네임으로는 2초에 한 번만 보낼 수 있어요. 잠시 뒤 다시 보내 주세요.' };
+  }
+  var ts = commNowIso_();
+  var id = 'C' + nowMs + '-' + Math.floor(Math.random() * 9000 + 1000);
+  var nickOut = commEscape_(nickRaw), textOut = commEscape_(textRaw);
+  res.sh.appendRow([id, ts, commSheetSafe_(nickOut), room, commSheetSafe_(textOut)]);
+  // 오래된 메시지 자동 정리: 최근 500건만 유지
+  var total = res.rows.length + 1;
+  var removed = 0;
+  if (total > COMM_CHAT_MAX_ROWS) {
+    removed = total - COMM_CHAT_MAX_ROWS;
+    res.sh.deleteRows(2, removed);
+  }
+  return {
+    ok: true,
+    message: { id: id, ts: ts, tsMs: nowMs, nick: nickOut, room: room, text: textOut },
+    removed: removed, total: total - removed
+  };
+}
+
+/* ---------- GET board_list [&postId=] ---------- */
+function commBoardList_(data) {
+  var lim = Math.round(Number(data.limit) || 0);
+  if (!(lim >= 1)) lim = COMM_BOARD_LIMIT;
+  if (lim > COMM_BOARD_LIMIT) lim = COMM_BOARD_LIMIT;
+  var postId = clean_(data.postId || data.post_id || '', 40);
+  var b = commBoardRows_();
+  var live = b.rows.filter(function (p) { return !p.deleted; });
+  var cs = commCommentRows_().rows.filter(function (c) { return !c.deleted; });
+  var counts = {};
+  for (var i = 0; i < cs.length; i++) counts[cs[i].postId] = (counts[cs[i].postId] || 0) + 1;
+  if (postId) {
+    var post = null;
+    for (var j = 0; j < live.length; j++) if (live[j].id === postId) { post = live[j]; break; }
+    if (!post) return { ok: false, error: '글을 찾을 수 없습니다.' };
+    var list = cs.filter(function (c) { return c.postId === postId; })
+      .sort(function (a, b2) { return (a.tsMs - b2.tsMs) || (a.__row - b2.__row); })
+      .map(function (c) { return { id: c.id, postId: c.postId, ts: c.ts, tsMs: c.tsMs, nick: c.nick, text: c.text }; });
+    return { ok: true, post: commPubPost_(post, counts[postId] || 0), comments: list, commentCount: list.length };
+  }
+  var sorted = live.slice().sort(function (a, b2) { return (b2.tsMs - a.tsMs) || (b2.__row - a.__row); });
+  var posts = sorted.slice(0, lim).map(function (p) { return commPubPost_(p, counts[p.id] || 0); });
+  return { ok: true, posts: posts, count: posts.length, total: live.length };
+}
+
+/* ---------- POST board_post ---------- */
+function commBoardPost_(data) {
+  var nickRaw = commCleanText_(data.nick, COMM_NICK_MAX, false);
+  var tag = String(data.tag == null ? '' : data.tag);
+  if (COMM_TAGS.indexOf(tag) < 0) tag = '자유';
+  var titleRaw = commCleanText_(data.title, COMM_TITLE_MAX, false);
+  var bodyRaw = commCleanText_(data.body, COMM_BODY_MAX, true);
+  if (!nickRaw) return { ok: false, error: '닉네임을 입력해 주세요.' };
+  if (!titleRaw) return { ok: false, error: '제목을 입력해 주세요.' };
+  if (!bodyRaw) return { ok: false, error: '내용을 입력해 주세요.' };
+  if (commBlocked_(nickRaw) || commBlocked_(titleRaw) || commBlocked_(bodyRaw)) return { ok: false, error: '링크·스크립트·HTML 은 쓸 수 없어요.' };
+  var res = commBoardRows_();
+  var liveCount = 0;
+  for (var i = 0; i < res.rows.length; i++) if (!res.rows[i].deleted) liveCount++;
+  if (liveCount >= COMM_BOARD_MAX_ROWS) return { ok: false, error: '게시판이 가득 찼습니다.' };
+  var nowMs = Date.now();
+  var ts = commNowIso_();
+  var id = 'B' + nowMs + '-' + Math.floor(Math.random() * 9000 + 1000);
+  var nickOut = commEscape_(nickRaw), titleOut = commEscape_(titleRaw), bodyOut = commEscape_(bodyRaw);
+  res.sh.appendRow([id, ts, commSheetSafe_(nickOut), tag, commSheetSafe_(titleOut), commSheetSafe_(bodyOut), 0, '']);
+  return {
+    ok: true,
+    post: commPubPost_({ id: id, ts: ts, tsMs: nowMs, nick: nickOut, tag: tag, title: titleOut, body: bodyOut, likes: 0 }, 0)
+  };
+}
+
+/* ---------- POST board_comment ---------- */
+function commBoardComment_(data) {
+  var postId = clean_(data.postId || data.post_id || '', 40);
+  var nickRaw = commCleanText_(data.nick, COMM_NICK_MAX, false);
+  var textRaw = commCleanText_(data.text, COMM_COMMENT_MAX, true);
+  if (!postId) return { ok: false, error: '글 번호가 없습니다.' };
+  if (!nickRaw) return { ok: false, error: '닉네임을 입력해 주세요.' };
+  if (!textRaw) return { ok: false, error: '댓글 내용을 입력해 주세요.' };
+  if (commBlocked_(nickRaw) || commBlocked_(textRaw)) return { ok: false, error: '링크·스크립트·HTML 은 쓸 수 없어요.' };
+  var b = commBoardRows_();
+  var post = null;
+  for (var i = 0; i < b.rows.length; i++) if (b.rows[i].id === postId && !b.rows[i].deleted) { post = b.rows[i]; break; }
+  if (!post) return { ok: false, error: '글을 찾을 수 없습니다.' };
+  var cres = aucReadRows_(COMM_COMMENTS_SHEET, COMM_COMMENTS_HEADER);
+  if (cres.rows.length >= COMM_COMMENTS_MAX_ROWS) return { ok: false, error: '댓글이 너무 많아요.' };
+  var nowMs = Date.now();
+  var ts = commNowIso_();
+  var id = 'K' + nowMs + '-' + Math.floor(Math.random() * 9000 + 1000);
+  var nickOut = commEscape_(nickRaw), textOut = commEscape_(textRaw);
+  cres.sh.appendRow([id, postId, ts, commSheetSafe_(nickOut), commSheetSafe_(textOut), '']);
+  var all = commCommentRows_().rows;
+  var count = 0;
+  for (var j = 0; j < all.length; j++) if (!all[j].deleted && all[j].postId === postId) count++;
+  return {
+    ok: true,
+    comment: { id: id, postId: postId, ts: ts, tsMs: nowMs, nick: nickOut, text: textOut },
+    commentCount: count
+  };
+}
+
+/* ---------- POST board_like ---------- */
+function commBoardLike_(data) {
+  var postId = clean_(data.postId || data.post_id || '', 40);
+  if (!postId) return { ok: false, error: '글 번호가 없습니다.' };
+  var b = commBoardRows_();
+  var post = null;
+  for (var i = 0; i < b.rows.length; i++) if (b.rows[i].id === postId && !b.rows[i].deleted) { post = b.rows[i]; break; }
+  if (!post) return { ok: false, error: '글을 찾을 수 없습니다.' };
+  var likes = (Number(post.likes) || 0) + 1;
+  var lastCol = b.sh.getLastColumn();
+  var hdr = b.sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (x) { return String(x).trim(); });
+  var col = hdr.indexOf('likes');
+  if (col < 0) return { ok: false, error: '좋아요 열을 찾을 수 없습니다.' };
+  b.sh.getRange(post.__row, col + 1).setValue(likes);
+  return { ok: true, postId: postId, likes: likes };
 }
